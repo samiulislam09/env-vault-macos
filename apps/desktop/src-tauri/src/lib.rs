@@ -65,6 +65,8 @@ pub fn run() {
             get_merge_diff_cmd,
             merge_environments_cmd,
             branch_environment_cmd,
+            get_environment_formatted_cmd,
+            get_project_all_envs_formatted_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

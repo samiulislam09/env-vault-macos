@@ -1,5 +1,5 @@
 use localvault_core::{
-    EnvId, ExportFormat, ImportFormat, ImportStrategy, LvError, VarType,
+    EnvId, ExportFormat, ImportFormat, ImportStrategy, LvError, ProjectId, VarType,
 };
 use localvault_environments::EnvironmentRecord;
 use localvault_io::{
@@ -225,6 +225,121 @@ pub async fn export_environment_cmd(
 
         fs::write(&resolved, content).map_err(LvError::Io)?;
         Ok(())
+    }).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_environment_formatted_cmd(
+    env_id: String,
+    format: Option<String>,
+    state: State<'_, VaultState>,
+) -> Result<String, String> {
+    let eid = EnvId::parse(&env_id).map_err(|e| e.to_string())?;
+    let fmt = format.unwrap_or_else(|| "dotenv".to_string()).to_lowercase();
+
+    state.with_unlocked(|vault| {
+        let entry = vault
+            .manifest
+            .environments
+            .iter()
+            .find(|e| e.id == eid)
+            .ok_or_else(|| LvError::EnvironmentNotFound(env_id.clone()))?;
+
+        let env = EnvironmentRecord::load(&entry.record_id, &vault.vek, &vault.paths)?;
+
+        let content = match fmt.as_str() {
+            "json" => format_json_vars(&env.variables)?,
+            "shell" | "bash" | "export" => {
+                let lines: Vec<String> = env
+                    .variables
+                    .iter()
+                    .map(|v| {
+                        let escaped = v.value.as_str().replace('\\', "\\\\").replace('"', "\\\"");
+                        format!("export {}=\"{}\"", v.key, escaped)
+                    })
+                    .collect();
+                lines.join("\n")
+            }
+            "docker" => {
+                let lines: Vec<String> = env
+                    .variables
+                    .iter()
+                    .map(|v| {
+                        let escaped = v.value.as_str().replace('\\', "\\\\").replace('"', "\\\"");
+                        format!("-e {}=\"{}\"", v.key, escaped)
+                    })
+                    .collect();
+                lines.join(" \\\n  ")
+            }
+            "yaml" => {
+                let lines: Vec<String> = env
+                    .variables
+                    .iter()
+                    .map(|v| {
+                        let escaped = v.value.as_str().replace('"', "\\\"");
+                        format!("{}: \"{}\"", v.key, escaped)
+                    })
+                    .collect();
+                lines.join("\n")
+            }
+            _ => format_dotenv(&env.variables),
+        };
+
+        Ok(content)
+    }).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_project_all_envs_formatted_cmd(
+    project_id: String,
+    format: Option<String>,
+    state: State<'_, VaultState>,
+) -> Result<String, String> {
+    let pid = ProjectId::parse(&project_id).map_err(|e| e.to_string())?;
+    let fmt = format.unwrap_or_else(|| "dotenv".to_string()).to_lowercase();
+
+    state.with_unlocked(|vault| {
+        let p_entry = vault
+            .manifest
+            .projects
+            .iter()
+            .find(|p| p.id == pid)
+            .ok_or_else(|| LvError::ProjectNotFound(project_id.clone()))?;
+
+        let project = localvault_projects::ProjectRecord::load(
+            &p_entry.record_id,
+            &vault.vek,
+            &vault.paths,
+        )?;
+
+        if fmt == "json" {
+            let mut map: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+            for env_id in &project.environment_ids {
+                if let Some(e_entry) = vault.manifest.environments.iter().find(|e| e.id == *env_id) {
+                    let env = EnvironmentRecord::load(&e_entry.record_id, &vault.vek, &vault.paths)?;
+                    let mut env_map = serde_json::Map::new();
+                    for v in &env.variables {
+                        env_map.insert(v.key.clone(), serde_json::Value::String(v.value.as_str().to_string()));
+                    }
+                    map.insert(env.name.clone(), serde_json::Value::Object(env_map));
+                }
+            }
+            return serde_json::to_string_pretty(&serde_json::Value::Object(map))
+                .map_err(|e| LvError::Serialization(e.to_string()));
+        }
+
+        let mut output = Vec::new();
+        for env_id in &project.environment_ids {
+            if let Some(e_entry) = vault.manifest.environments.iter().find(|e| e.id == *env_id) {
+                let env = EnvironmentRecord::load(&e_entry.record_id, &vault.vek, &vault.paths)?;
+                output.push(format!("# =========================================="));
+                output.push(format!("# Environment: {} (prod: {})", env.name, env.is_production));
+                output.push(format!("# =========================================="));
+                output.push(format_dotenv(&env.variables));
+                output.push(String::new());
+            }
+        }
+        Ok(output.join("\n"))
     }).map_err(|e| e.to_string())
 }
 

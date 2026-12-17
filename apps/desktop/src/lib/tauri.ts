@@ -184,6 +184,18 @@ export const api = {
       dest_path: destPath,
       content,
     }),
+  getEnvironmentFormatted: (envId: string, format?: "dotenv" | "json" | "shell" | "docker" | "yaml") =>
+    invoke<string>("get_environment_formatted_cmd", {
+      envId,
+      env_id: envId,
+      format,
+    }),
+  getProjectAllEnvsFormatted: (projectId: string, format?: "dotenv" | "json") =>
+    invoke<string>("get_project_all_envs_formatted_cmd", {
+      projectId,
+      project_id: projectId,
+      format,
+    }),
 
   // Backups
   createBackup: (passphrase: string, destPath?: string) =>

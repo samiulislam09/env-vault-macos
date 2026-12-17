@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useVaultStore } from "../stores/vault-store";
+import { api } from "../lib/tauri";
+import { secureCopy } from "../lib/clipboard";
 import {
   FolderGit2,
   GitCompare,
@@ -13,6 +15,8 @@ import {
   LayoutDashboard,
   RefreshCw,
   GripVertical,
+  Copy,
+  Check,
 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 
@@ -44,12 +48,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const lastSyncTime = useVaultStore((s) => s.lastSyncTime);
   const triggerSync = useVaultStore((s) => s.triggerSync);
   const reorderProjects = useVaultStore((s) => s.reorderProjects);
+  const clipboardTimeoutSeconds = useVaultStore((s) => s.clipboardTimeoutSeconds);
 
   const [projectToDelete, setProjectToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
   const [draggedProjectIndex, setDraggedProjectIndex] = useState<number | null>(null);
   const [dragOverProjectIndex, setDragOverProjectIndex] = useState<number | null>(null);
+  const [copiedEnvId, setCopiedEnvId] = useState<string | null>(null);
+  const [copiedProjId, setCopiedProjId] = useState<string | null>(null);
 
   // Auto-expand active project on mount or when activeProjectId changes
   useEffect(() => {
@@ -302,6 +309,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                     <button
                       type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          const text = await api.getProjectAllEnvsFormatted(proj.id, "dotenv");
+                          await secureCopy(text, clipboardTimeoutSeconds);
+                          setCopiedProjId(proj.id);
+                          setTimeout(() => setCopiedProjId(null), 2000);
+                        } catch (err) {
+                          console.error(err);
+                        }
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1 hover:text-indigo-400 hover:bg-zinc-800 rounded transition cursor-pointer"
+                      title={`Copy all environments (.env) for ${proj.name}`}
+                    >
+                      {copiedProjId === proj.id ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3 h-3 text-zinc-400 hover:text-indigo-400" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setProjectToDelete({ id: proj.id, name: proj.name });
@@ -342,11 +371,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             />
                             <span className="truncate">{env.name}</span>
                           </div>
-                          {env.is_production && (
-                            <span className="text-[8px] px-1 py-0.2 bg-rose-500/20 text-rose-300 rounded font-semibold uppercase shrink-0">
-                              PROD
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {env.is_production && (
+                              <span className="text-[8px] px-1 py-0.2 bg-rose-500/20 text-rose-300 rounded font-semibold uppercase shrink-0">
+                                PROD
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                try {
+                                  const text = await api.getEnvironmentFormatted(env.id, "dotenv");
+                                  await secureCopy(text, clipboardTimeoutSeconds);
+                                  setCopiedEnvId(env.id);
+                                  setTimeout(() => setCopiedEnvId(null), 2000);
+                                } catch (err) {
+                                  console.error(err);
+                                }
+                              }}
+                              className="opacity-0 group-hover/env:opacity-100 p-0.5 hover:text-indigo-400 hover:bg-zinc-800 rounded transition cursor-pointer"
+                              title={`Copy full .env for ${env.name}`}
+                            >
+                              {copiedEnvId === env.id ? (
+                                <Check className="w-3 h-3 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3 h-3 text-zinc-400 hover:text-indigo-400" />
+                              )}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}

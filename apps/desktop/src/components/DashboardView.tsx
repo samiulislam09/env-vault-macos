@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
+import { api } from "../lib/tauri";
+import { secureCopy } from "../lib/clipboard";
 import {
   FolderGit2,
   Layers,
@@ -9,6 +11,8 @@ import {
   ArrowUpRight,
   Download,
   GripVertical,
+  Copy,
+  Check,
 } from "lucide-react";
 import { ExportAllEnvsModal } from "./ExportAllEnvsModal";
 
@@ -22,10 +26,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
   const vaultPath = useVaultStore((s) => s.vaultPath);
   const selectProject = useVaultStore((s) => s.selectProject);
   const reorderProjects = useVaultStore((s) => s.reorderProjects);
+  const clipboardTimeoutSeconds = useVaultStore((s) => s.clipboardTimeoutSeconds);
 
   const [isExportAllOpen, setIsExportAllOpen] = useState(false);
   const [draggedProjectIndex, setDraggedProjectIndex] = useState<number | null>(null);
   const [dragOverProjectIndex, setDragOverProjectIndex] = useState<number | null>(null);
+  const [copiedProjectId, setCopiedProjectId] = useState<string | null>(null);
 
   return (
     <div className="flex-1 min-w-0 h-full overflow-y-auto">
@@ -186,7 +192,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
                     <span className="font-mono">
                       {proj.environment_ids.length} Environment{proj.environment_ids.length === 1 ? "" : "s"}
                     </span>
-                    <span>Updated recently</span>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          const text = await api.getProjectAllEnvsFormatted(proj.id, "dotenv");
+                          await secureCopy(text, clipboardTimeoutSeconds);
+                          setCopiedProjectId(proj.id);
+                          setTimeout(() => setCopiedProjectId(null), 2000);
+                        } catch (err) {
+                          console.error(err);
+                        }
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-indigo-300 transition cursor-pointer"
+                      title="Copy all environment variables (.env) for this project"
+                    >
+                      {copiedProjectId === proj.id ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          <span className="text-emerald-400 font-medium">Copied .env!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy .env</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               );

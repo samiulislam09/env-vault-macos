@@ -14,6 +14,9 @@ pub struct BiometricStatus {
 }
 
 #[cfg(target_os = "macos")]
+static TOUCHID_BIN: &[u8] = include_bytes!("../../bin/localvault-touchid");
+
+#[cfg(target_os = "macos")]
 fn get_touchid_helper_path() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
@@ -25,12 +28,41 @@ fn get_touchid_helper_path() -> PathBuf {
             if p2.exists() {
                 return p2;
             }
+            let p3 = parent.join("../Resources/bin/localvault-touchid");
+            if p3.exists() {
+                return p3;
+            }
         }
     }
 
     let dev_bin = PathBuf::from("/Volumes/work/personal/env-vault/tauri-app/apps/desktop/src-tauri/bin/localvault-touchid");
     if dev_bin.exists() {
         return dev_bin;
+    }
+
+    // Fall back to extracting embedded binary into user home directory
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+    let bin_dir = PathBuf::from(home).join(".localvault/bin");
+    let _ = std::fs::create_dir_all(&bin_dir);
+    let target = bin_dir.join("localvault-touchid");
+
+    let should_write = match std::fs::metadata(&target) {
+        Ok(m) => m.len() != TOUCHID_BIN.len() as u64,
+        Err(_) => true,
+    };
+
+    if should_write {
+        if let Ok(()) = std::fs::write(&target, TOUCHID_BIN) {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+
+    if target.exists() {
+        return target;
     }
 
     PathBuf::from("/tmp/localvault-touchid")

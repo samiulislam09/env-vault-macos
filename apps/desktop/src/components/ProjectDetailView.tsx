@@ -29,6 +29,9 @@ import {
   Lock,
   ShieldCheck,
   UserCheck,
+  Terminal,
+  Braces,
+  FileText,
 } from "lucide-react";
 import { EditVariableModal } from "./EditVariableModal";
 import { SecurityAuditModal } from "./SecurityAuditModal";
@@ -71,6 +74,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [revealedValues, setRevealedValues] = useState<Record<string, string>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copiedExample, setCopiedExample] = useState(false);
+  const [copyEnvStatus, setCopyEnvStatus] = useState<string | null>(null);
+  const [isCopyDropdownOpen, setIsCopyDropdownOpen] = useState(false);
+  const [copiedEnvTabId, setCopiedEnvTabId] = useState<string | null>(null);
 
   // Search & Type Filter & Expiration Filter
   const [searchQuery, setSearchQuery] = useState("");
@@ -220,6 +226,62 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       setTimeout(() => setCopiedKey(null), 2000);
     } catch (e) {
       console.error("Failed to copy:", e);
+    }
+  };
+
+  const handleCopyFullEnv = async (
+    format: "dotenv" | "json" | "shell" | "docker" | "yaml" | "all_envs" = "dotenv",
+    targetEnvId?: string
+  ) => {
+    const envId = targetEnvId || activeEnvironmentId;
+    if (!envId && format !== "all_envs") return;
+
+    if (!canReveal) {
+      alert("Copying secrets in production is restricted to Vault Admins.");
+      return;
+    }
+
+    try {
+      let content = "";
+      if (format === "all_envs") {
+        if (!activeProjectId) return;
+        content = await api.getProjectAllEnvsFormatted(activeProjectId, "dotenv");
+        setCopyEnvStatus("Copied All Envs!");
+      } else {
+        content = await api.getEnvironmentFormatted(envId!, format);
+        const map: Record<string, string> = {
+          dotenv: "Copied .env!",
+          json: "Copied JSON!",
+          shell: "Copied Shell export!",
+          docker: "Copied Docker flags!",
+          yaml: "Copied YAML!",
+        };
+        setCopyEnvStatus(map[format] || "Copied!");
+      }
+
+      await secureCopy(content, clipboardTimeoutSeconds);
+      setIsCopyDropdownOpen(false);
+      setTimeout(() => setCopyEnvStatus(null), 2500);
+    } catch (err: any) {
+      console.error("Failed to copy full env:", err);
+      alert("Failed to copy environment: " + err.toString());
+    }
+  };
+
+  const handleCopyTabEnv = async (e: React.MouseEvent, envId: string) => {
+    e.stopPropagation();
+    if (!canReveal) {
+      alert("Copying secrets in production is restricted to Vault Admins.");
+      return;
+    }
+    try {
+      const content = await api.getEnvironmentFormatted(envId, "dotenv");
+      await secureCopy(content, clipboardTimeoutSeconds);
+      setCopiedEnvTabId(envId);
+      setTimeout(() => setCopiedEnvTabId(null), 2000);
+    } catch (err: any) {
+      console.error("Failed to copy tab env:", err);
+      alert("Failed to copy: " + err.toString());
     }
   };
 
@@ -558,15 +620,122 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <span>Audit</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setIsQuickExportOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/20 rounded-lg text-xs font-medium transition"
-            title="Quick copy as Docker -e, Shell export, JSON or .env"
-          >
-            <Share2 className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Quick Copy</span>
-          </button>
+          {/* Copy Full Env Options Dropdown */}
+          <div className="relative inline-flex items-center rounded-lg shadow-sm">
+            <button
+              type="button"
+              onClick={() => handleCopyFullEnv("dotenv")}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-l-lg text-xs font-medium transition cursor-pointer shadow-indigo-600/20"
+              title="Copy active environment variables as .env (KEY=VALUE)"
+            >
+              {copyEnvStatus ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <span className="text-emerald-200 font-semibold">{copyEnvStatus}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy .env</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCopyDropdownOpen((prev) => !prev)}
+              className="px-2 py-1.5 bg-indigo-700 hover:bg-indigo-600 text-white rounded-r-lg border-l border-indigo-500/40 text-xs transition cursor-pointer"
+              title="More format options for copying full env"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+
+            {isCopyDropdownOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsCopyDropdownOpen(false)}
+                />
+                <div className="absolute right-0 top-full mt-1.5 w-56 bg-[#18181b] border border-zinc-700 rounded-lg shadow-xl z-50 py-1 text-xs">
+                  <div className="px-3 py-1.5 text-[10px] uppercase font-semibold text-zinc-400 border-b border-zinc-800">
+                    Copy Env ({activeEnv?.name})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("dotenv")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">.env Format</div>
+                      <div className="text-[10px] text-zinc-500 font-mono">KEY="VALUE"</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("shell")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">Shell Export</div>
+                      <div className="text-[10px] text-zinc-500 font-mono">export KEY="VALUE"</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("docker")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <Terminal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">Docker Flags</div>
+                      <div className="text-[10px] text-zinc-500 font-mono">-e KEY="VALUE" \</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("json")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <Braces className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">JSON Object</div>
+                      <div className="text-[10px] text-zinc-500 font-mono">&#123; "KEY": "VALUE" &#125;</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("yaml")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <FileCode className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">YAML Format</div>
+                      <div className="text-[10px] text-zinc-500 font-mono">KEY: "VALUE"</div>
+                    </div>
+                  </button>
+
+                  <div className="border-t border-zinc-800 my-1" />
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFullEnv("all_envs")}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-zinc-200 hover:bg-zinc-800 hover:text-white transition text-left cursor-pointer"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <div>
+                      <div className="font-medium">All Project Envs</div>
+                      <div className="text-[10px] text-zinc-500">Combined multi-env bundle</div>
+                    </div>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           <button
             type="button"
@@ -685,7 +854,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 key={env.id}
                 type="button"
                 onClick={() => selectEnvironment(env.id)}
-                className={`flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium transition shrink-0 ${
+                className={`group/tab flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium transition shrink-0 ${
                   isSelected
                     ? "bg-zinc-800 text-white shadow-sm"
                     : "text-zinc-400 hover:text-white hover:bg-zinc-800/40"
@@ -702,6 +871,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     Prod
                   </span>
                 )}
+                <span
+                  title={`Copy full .env for ${env.name}`}
+                  onClick={(e) => handleCopyTabEnv(e, env.id)}
+                  className="p-0.5 rounded hover:bg-zinc-700/80 text-zinc-500 hover:text-indigo-300 transition ml-0.5 cursor-pointer opacity-70 hover:opacity-100"
+                >
+                  {copiedEnvTabId === env.id ? (
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                </span>
               </button>
             );
           })}
