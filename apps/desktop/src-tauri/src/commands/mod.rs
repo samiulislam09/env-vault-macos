@@ -1,3 +1,4 @@
+pub mod app_lock;
 pub mod backup;
 pub mod biometric;
 pub mod clipboard;
@@ -8,6 +9,7 @@ mod tx;
 pub mod variables;
 pub mod vault;
 
+pub use app_lock::AppVaultLock;
 pub use backup::*;
 pub use biometric::*;
 pub use clipboard::*;

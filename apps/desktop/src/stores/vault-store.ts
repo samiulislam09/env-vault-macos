@@ -14,6 +14,8 @@ interface VaultState {
   vaultPath: string;
   isLoading: boolean;
   error: string | null;
+  /** Set when the vault can't be opened at all (e.g. in use by another process). */
+  statusError: string | null;
 
   // Active navigation
   activeView: "dashboard" | "project" | "compare" | "settings";
@@ -55,6 +57,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   vaultPath: "",
   isLoading: true,
   error: null,
+  statusError: null,
   activeView: "dashboard",
 
   workspaces: [],
@@ -70,7 +73,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   checkStatus: async () => {
     try {
-      set({ isLoading: true, error: null });
+      set({ isLoading: true, error: null, statusError: null });
       const status = await api.getVaultStatus();
       set({
         isInitialized: status.exists,
@@ -83,7 +86,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         await get().refreshProjects();
       }
     } catch (e: any) {
-      set({ error: e.toString(), isLoading: false });
+      set({ statusError: e?.message ?? String(e), isLoading: false });
     }
   },
 

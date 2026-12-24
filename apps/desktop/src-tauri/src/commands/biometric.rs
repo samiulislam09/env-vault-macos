@@ -107,8 +107,12 @@ pub async fn disable_biometric_unlock_cmd() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn unlock_with_biometric_cmd(state: State<'_, VaultState>) -> Result<(), String> {
+pub async fn unlock_with_biometric_cmd(
+    state: State<'_, VaultState>,
+    app_lock: State<'_, super::app_lock::AppVaultLock>,
+) -> Result<(), String> {
     let paths = vault_paths()?;
+    app_lock.ensure(&paths)?;
     if !marker_matches(&paths) {
         return Err("Touch ID unlock is not turned on for this vault.".into());
     }

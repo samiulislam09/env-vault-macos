@@ -23,6 +23,7 @@ export const App: React.FC = () => {
   const isLoading = useVaultStore((s) => s.isLoading);
   const activeView = useVaultStore((s) => s.activeView);
   const checkStatus = useVaultStore((s) => s.checkStatus);
+  const statusError = useVaultStore((s) => s.statusError);
   const lockVault = useVaultStore((s) => s.lockVault);
 
   // Modals state
@@ -61,6 +62,24 @@ export const App: React.FC = () => {
       <div className="flex flex-col items-center justify-center min-h-screen bg-app text-zinc-400">
         <Loader2 className="w-6 h-6 animate-spin text-indigo-500 mb-3" />
         <span className="text-xs">Accessing LocalVault storage...</span>
+      </div>
+    );
+  }
+
+  if (statusError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-app px-6 text-center">
+        <div className="max-w-sm bg-surface border border-line rounded-xl p-6 shadow-xl">
+          <h1 className="text-sm font-semibold text-fg mb-2">Can't open the vault</h1>
+          <p className="text-xs text-zinc-400 mb-4">{statusError}</p>
+          <button
+            type="button"
+            onClick={() => checkStatus()}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition"
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }

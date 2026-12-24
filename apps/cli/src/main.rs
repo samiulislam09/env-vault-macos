@@ -171,6 +171,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(1);
             }
 
+            // Hold the vault lock so the desktop app can't write at the same time.
+            let _lock = match localvault_storage::VaultLock::try_acquire(&paths)? {
+                Some(lock) => lock,
+                None => fail("The vault is in use by another LocalVault process (the app or another `localvault` command). Close it and try again."),
+            };
+
             println!("Creating new LocalVault at {}", paths.root_dir.display());
             let password = prompt_password("Set master password (min 8 chars)")?;
             let confirm = prompt_password("Confirm master password")?;

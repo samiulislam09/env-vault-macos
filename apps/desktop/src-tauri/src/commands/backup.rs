@@ -34,9 +34,11 @@ pub async fn restore_backup_cmd(
     backup_path: String,
     passphrase: String,
     state: State<'_, VaultState>,
+    app_lock: State<'_, super::app_lock::AppVaultLock>,
 ) -> Result<usize, String> {
     let p = Path::new(&backup_path);
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    app_lock.ensure(&paths)?;
 
     // Lock vault before restore
     let _ = state.lock();

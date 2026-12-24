@@ -4,7 +4,7 @@ use localvault_core::{
 use localvault_crypto::{
     decrypt_blob, derive_kek, encrypt_blob, generate_salt, KdfParams,
 };
-use localvault_storage::{atomic_write, recover_transactions, Transaction, VaultPaths};
+use localvault_storage::{atomic_write, recover_if_unlocked, Transaction, VaultPaths};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -155,7 +155,7 @@ pub fn restore_encrypted_backup(
     let archive = decrypt_backup_archive(backup_path, passphrase)?;
 
     target_paths.initialize_directories()?;
-    recover_transactions(target_paths)?;
+    recover_if_unlocked(target_paths)?;
 
     // Replace the vault exactly, as one crash-safe transaction: write every
     // file from the backup and delete records that aren't in it.

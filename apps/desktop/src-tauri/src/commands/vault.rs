@@ -5,6 +5,8 @@ use localvault_vault::{
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use super::app_lock::AppVaultLock;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct VaultStatusResponse {
     pub exists: bool,
@@ -21,11 +23,15 @@ pub struct UnlockResponse {
 }
 
 #[tauri::command]
-pub async fn vault_status(state: State<'_, VaultState>) -> Result<VaultStatusResponse, String> {
+pub async fn vault_status(
+    state: State<'_, VaultState>,
+    app_lock: State<'_, AppVaultLock>,
+) -> Result<VaultStatusResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
-    if paths.vault_dir().exists() && !state.is_unlocked() {
-        // Finish/discard any write interrupted by a crash before reporting.
-        localvault_storage::recover_transactions(&paths).map_err(|e| e.to_string())?;
+    if paths.vault_dir().exists() {
+        // Become the vault's writer and finish/discard any write interrupted
+        // by a crash before reporting whether a vault exists.
+        app_lock.ensure(&paths)?;
     }
     let exists = paths.vault_exists();
     let is_unlocked = state.is_unlocked();
@@ -41,8 +47,10 @@ pub async fn vault_status(state: State<'_, VaultState>) -> Result<VaultStatusRes
 pub async fn create_vault_cmd(
     password: String,
     state: State<'_, VaultState>,
+    app_lock: State<'_, AppVaultLock>,
 ) -> Result<VaultCreated, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    app_lock.ensure(&paths)?;
     let created = create_vault(&paths, &password, None).map_err(|e| e.to_string())?;
 
     // Auto-unlock upon creation
@@ -56,8 +64,10 @@ pub async fn create_vault_cmd(
 pub async fn unlock_vault_cmd(
     password: String,
     state: State<'_, VaultState>,
+    app_lock: State<'_, AppVaultLock>,
 ) -> Result<UnlockResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    app_lock.ensure(&paths)?;
     let unlocked = unlock_vault(&paths, &password).map_err(|e| e.to_string())?;
 
     let resp = UnlockResponse {
@@ -75,8 +85,10 @@ pub async fn unlock_vault_cmd(
 pub async fn unlock_with_recovery_cmd(
     recovery_key: String,
     state: State<'_, VaultState>,
+    app_lock: State<'_, AppVaultLock>,
 ) -> Result<UnlockResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    app_lock.ensure(&paths)?;
     let unlocked = unlock_with_recovery(&paths, &recovery_key).map_err(|e| e.to_string())?;
 
     let resp = UnlockResponse {

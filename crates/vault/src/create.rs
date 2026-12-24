@@ -6,7 +6,7 @@ use localvault_crypto::{
     recovery::decode_recovery_key, wrap_key, KdfParams,
 };
 use localvault_crypto::keys::create_verify_blob;
-use localvault_storage::{recover_transactions, Transaction, VaultPaths};
+use localvault_storage::{recover_if_unlocked, Transaction, VaultPaths};
 
 use crate::header::VaultHeader;
 use crate::manifest::Manifest;
@@ -26,9 +26,7 @@ pub fn create_vault(
 ) -> LvResult<VaultCreated> {
     // Finish/discard any interrupted write first, so a half-created vault is
     // detected correctly and a stale journal can never overwrite a new vault.
-    if paths.vault_dir().exists() {
-        recover_transactions(paths)?;
-    }
+    recover_if_unlocked(paths)?;
     if paths.vault_exists() {
         return Err(LvError::VaultAlreadyExists);
     }
