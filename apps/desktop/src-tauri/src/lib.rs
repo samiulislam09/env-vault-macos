@@ -25,6 +25,8 @@ pub fn run() {
             unlock_vault_cmd,
             unlock_with_recovery_cmd,
             lock_vault_cmd,
+            change_master_password_cmd,
+            regenerate_recovery_key_cmd,
             biometric_status_cmd,
             enable_biometric_unlock_cmd,
             disable_biometric_unlock_cmd,

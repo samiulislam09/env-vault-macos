@@ -71,6 +71,14 @@ pub(crate) fn reset_biometric(paths: &VaultPaths) {
     let _ = fs::remove_file(marker_path(paths));
 }
 
+/// After the vault key rotates, keep an enabled Touch ID unlock working by
+/// replacing the stored key (no prompt: the user just proved the password).
+pub(crate) fn refresh_biometric_key(paths: &VaultPaths, vault_id: &str, vek: &[u8; 32]) {
+    if marker_matches(paths) && platform::store_key(vault_id, vek).is_err() {
+        reset_biometric(paths);
+    }
+}
+
 #[tauri::command]
 pub async fn biometric_status_cmd() -> Result<BiometricStatus, String> {
     let paths = vault_paths()?;

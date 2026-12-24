@@ -28,6 +28,11 @@ export const api = {
     }),
   lockVault: () => invoke<void>("lock_vault_cmd"),
 
+  changeMasterPassword: (currentPassword: string, newPassword: string) =>
+    invoke<{ recoveryKey: string }>("change_master_password_cmd", { currentPassword, newPassword }),
+  regenerateRecoveryKey: (currentPassword: string) =>
+    invoke<{ recoveryKey: string }>("regenerate_recovery_key_cmd", { currentPassword }),
+
   // Touch ID (macOS)
   biometricStatus: () => invoke<BiometricStatus>("biometric_status_cmd"),
   enableBiometricUnlock: () => invoke<void>("enable_biometric_unlock_cmd"),

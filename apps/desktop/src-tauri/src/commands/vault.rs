@@ -106,3 +106,47 @@ pub async fn unlock_with_recovery_cmd(
 pub async fn lock_vault_cmd(state: State<'_, VaultState>) -> Result<(), String> {
     state.lock().map_err(|e| e.to_string())
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewRecoveryKey {
+    pub recovery_key: String,
+}
+
+/// Change the master password. Rotates the vault key, re-encrypts all data
+/// and issues a new recovery key (the old one stops working).
+#[tauri::command]
+pub async fn change_master_password_cmd(
+    current_password: String,
+    new_password: String,
+    state: State<'_, VaultState>,
+) -> Result<NewRecoveryKey, String> {
+    let current = zeroize::Zeroizing::new(current_password);
+    let new = zeroize::Zeroizing::new(new_password);
+    state
+        .with_unlocked_mut(|vault| {
+            let changed = localvault_vault::change_master_password(vault, &current, &new, None)?;
+            super::biometric::refresh_biometric_key(
+                &vault.paths,
+                &vault.header.vault_id.to_string_repr(),
+                &vault.vek,
+            );
+            Ok(NewRecoveryKey { recovery_key: changed.recovery_key })
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// Issue a new recovery key; the previous one stops working.
+#[tauri::command]
+pub async fn regenerate_recovery_key_cmd(
+    current_password: String,
+    state: State<'_, VaultState>,
+) -> Result<NewRecoveryKey, String> {
+    let current = zeroize::Zeroizing::new(current_password);
+    state
+        .with_unlocked_mut(|vault| {
+            let recovery_key = localvault_vault::regenerate_recovery_key(vault, &current, None)?;
+            Ok(NewRecoveryKey { recovery_key })
+        })
+        .map_err(|e| e.to_string())
+}

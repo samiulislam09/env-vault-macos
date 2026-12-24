@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
-import { Settings, Shield, HardDrive, Download, Upload, CheckCircle2, AlertTriangle, FolderOpen, Sun, Moon, Monitor, Palette, Timer, ClipboardX, Fingerprint } from "lucide-react";
+import { Settings, Shield, HardDrive, Download, Upload, CheckCircle2, AlertTriangle, FolderOpen, Sun, Moon, Monitor, Palette, Timer, ClipboardX, Fingerprint, KeyRound, RefreshCw } from "lucide-react";
 import {
   AUTO_LOCK_OPTIONS,
   CLIPBOARD_CLEAR_OPTIONS,
@@ -11,6 +11,7 @@ import {
 import type { BiometricStatus } from "../lib/types";
 import { useTheme, type ThemePreference } from "../lib/theme";
 import { ConfirmModal } from "./ConfirmModal";
+import { RecoveryKeyModal } from "./RecoveryKeyModal";
 
 export const SettingsView: React.FC = () => {
   const vaultPath = useVaultStore((s) => s.vaultPath);
@@ -18,6 +19,56 @@ export const SettingsView: React.FC = () => {
   const lockVault = useVaultStore((s) => s.lockVault);
   const { preference: themePref, setPreference: setThemePref } = useTheme();
   const securityPrefs = useSecurityPrefs();
+
+  // ---- Master password & recovery key ----
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [rkPassword, setRkPassword] = useState("");
+  const [rkBusy, setRkBusy] = useState(false);
+  const [rkError, setRkError] = useState<string | null>(null);
+  const [issuedKey, setIssuedKey] = useState<{ key: string; title: string } | null>(null);
+
+  const friendly = (err: any) => {
+    const msg = err?.message ?? String(err);
+    return /Authentication failed/i.test(msg) ? "Current password is incorrect." : msg;
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    if (pwNew.length < 8) return setPwError("New password must be at least 8 characters.");
+    if (pwNew !== pwConfirm) return setPwError("New passwords don't match.");
+    try {
+      setPwBusy(true);
+      const res = await api.changeMasterPassword(pwCurrent, pwNew);
+      setPwCurrent("");
+      setPwNew("");
+      setPwConfirm("");
+      setIssuedKey({ key: res.recoveryKey, title: "Password changed" });
+    } catch (err: any) {
+      setPwError(friendly(err));
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleRegenerateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRkError(null);
+    try {
+      setRkBusy(true);
+      const res = await api.regenerateRecoveryKey(rkPassword);
+      setRkPassword("");
+      setIssuedKey({ key: res.recoveryKey, title: "New recovery key" });
+    } catch (err: any) {
+      setRkError(friendly(err));
+    } finally {
+      setRkBusy(false);
+    }
+  };
 
   // ---- Touch ID ----
   const [bio, setBio] = useState<BiometricStatus | null>(null);
@@ -252,6 +303,55 @@ export const SettingsView: React.FC = () => {
         )}
       </div>
 
+      {/* Master password & recovery key */}
+      <div className="bg-surface border border-line rounded-xl p-5 space-y-5">
+        <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+          <KeyRound className="w-4 h-4 text-amber-400" />
+          <span>Master Password &amp; Recovery Key</span>
+        </h2>
+
+        <form onSubmit={handleChangePassword} className="space-y-2.5">
+          <div className="text-xs font-medium text-fg">Change master password</div>
+          <p className="text-[11px] text-zinc-500">
+            Also rotates the vault's encryption key, re-encrypts all data and issues a new recovery
+            key. Backups made before the change still open with the old password.
+          </p>
+          <input type="password" autoComplete="current-password" placeholder="Current password" value={pwCurrent} onChange={(e) => setPwCurrent(e.target.value)} className="w-full bg-sunken border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500" />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={pwNew} onChange={(e) => setPwNew(e.target.value)} className="w-full bg-sunken border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500" />
+            <input type="password" autoComplete="new-password" placeholder="Confirm new password" value={pwConfirm} onChange={(e) => setPwConfirm(e.target.value)} className="w-full bg-sunken border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500" />
+          </div>
+          {pwError && <p className="text-[11px] text-rose-400">{pwError}</p>}
+          <button
+            type="submit"
+            disabled={pwBusy || !pwCurrent || !pwNew || !pwConfirm}
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>{pwBusy ? "Re-encrypting vault..." : "Change Password"}</span>
+          </button>
+        </form>
+
+        <form onSubmit={handleRegenerateKey} className="space-y-2.5 pt-4 border-t border-line">
+          <div className="text-xs font-medium text-fg">Regenerate recovery key</div>
+          <p className="text-[11px] text-zinc-500">
+            Use this if your recovery key was lost or exposed. The old key stops working immediately.
+          </p>
+          <div className="flex gap-2">
+            <input type="password" autoComplete="current-password" placeholder="Current password" value={rkPassword} onChange={(e) => setRkPassword(e.target.value)} className="w-full bg-sunken border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500" />
+            <button
+              type="submit"
+              disabled={rkBusy || !rkPassword}
+              className="shrink-0 flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 border border-zinc-700 rounded-lg text-xs font-medium transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{rkBusy ? "Generating..." : "Regenerate"}</span>
+            </button>
+          </div>
+          {rkError && <p className="text-[11px] text-rose-400">{rkError}</p>}
+        </form>
+      </div>
+
       {/* Appearance */}
       <div className="bg-surface border border-line rounded-xl p-5">
         <h2 className="text-sm font-semibold text-fg flex items-center gap-2 mb-2">
@@ -425,6 +525,12 @@ export const SettingsView: React.FC = () => {
           <p className="text-xs text-zinc-300 font-mono break-all">{vaultPath}</p>
         </div>
       )}
+
+      <RecoveryKeyModal
+        recoveryKey={issuedKey?.key ?? null}
+        title={issuedKey?.title ?? ""}
+        onDone={() => setIssuedKey(null)}
+      />
 
       <ConfirmModal
         isOpen={confirmRestoreOpen}
