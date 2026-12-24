@@ -49,10 +49,10 @@ export const EditEnvironmentModal: React.FC<EditEnvironmentModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#141416] border border-[#1e1e22] rounded-xl w-full max-w-sm p-6 shadow-2xl">
+      <div className="bg-surface border border-line rounded-xl w-full max-w-sm p-6 shadow-2xl">
         <div className="flex items-center gap-2.5 mb-4">
           <Layers className="w-5 h-5 text-indigo-400" />
-          <h3 className="font-semibold text-white text-sm">Edit Environment</h3>
+          <h3 className="font-semibold text-fg text-sm">Edit Environment</h3>
         </div>
 
         {error && (
@@ -73,7 +73,7 @@ export const EditEnvironmentModal: React.FC<EditEnvironmentModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Production, Staging, Local"
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
             />
             <p className="text-[11px] text-zinc-500 mt-1">
               Rename this environment so it is clean, organized, and easy to find.
@@ -110,7 +110,7 @@ export const EditEnvironmentModal: React.FC<EditEnvironmentModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-zinc-400 hover:text-white text-xs font-medium transition cursor-pointer"
+              className="px-3 py-1.5 text-zinc-400 hover:text-fg text-xs font-medium transition cursor-pointer"
             >
               Cancel
             </button>

@@ -32,14 +32,14 @@ export const VaultUnlock: React.FC = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-6 py-12">
-      <div className="w-full max-w-sm bg-[#141416] border border-[#1e1e22] rounded-xl p-8 shadow-2xl">
+      <div className="w-full max-w-sm bg-surface border border-line rounded-xl p-8 shadow-2xl">
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo.png"
             alt="LocalVault"
             className="w-16 h-16 rounded-2xl mb-4 shadow-xl border border-indigo-500/30 object-contain"
           />
-          <h1 className="text-xl font-bold tracking-tight text-white">LocalVault Locked</h1>
+          <h1 className="text-xl font-bold tracking-tight text-fg">LocalVault Locked</h1>
           <p className="text-xs text-zinc-400 mt-1">
             Enter your credentials to decrypt the vault.
           </p>
@@ -65,7 +65,7 @@ export const VaultUnlock: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3.5 py-2.5 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           ) : (
@@ -80,7 +80,7 @@ export const VaultUnlock: React.FC = () => {
                 value={recoveryKey}
                 onChange={(e) => setRecoveryKey(e.target.value)}
                 placeholder="ABCDE-FGHIJ-KLMNO-..."
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg p-3 font-mono text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg p-3 font-mono text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           )}

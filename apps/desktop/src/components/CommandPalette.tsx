@@ -12,7 +12,10 @@ import {
   Download,
   Share2,
   Terminal,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { useTheme } from "../lib/theme";
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -43,6 +46,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const selectEnvironment = useVaultStore((s) => s.selectEnvironment);
   const lockVault = useVaultStore((s) => s.lockVault);
   const setActiveView = useVaultStore((s) => s.setActiveView);
+  const { resolved: resolvedTheme, toggle: toggleTheme } = useTheme();
 
   // Keyboard shortcut listener for Cmd+K and Esc
   useEffect(() => {
@@ -119,6 +123,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     icon: <ShieldAlert className="w-4 h-4 text-amber-400" />,
     action: () => {
       onOpenAudit();
+      onClose();
+    },
+  });
+
+  items.push({
+    id: "action-toggle-theme",
+    title: resolvedTheme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme",
+    subtitle: "Toggle appearance (set System in Vault Settings)",
+    category: "Actions",
+    icon:
+      resolvedTheme === "dark" ? (
+        <Sun className="w-4 h-4 text-amber-400" />
+      ) : (
+        <Moon className="w-4 h-4 text-indigo-400" />
+      ),
+    action: () => {
+      toggleTheme();
       onClose();
     },
   });
@@ -224,9 +245,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-start justify-center pt-24 p-4 z-50 animate-in fade-in duration-100">
-      <div className="bg-[#141416] border border-[#27272a] rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[480px]">
+      <div className="bg-surface border border-line-strong rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[480px]">
         {/* Search Input */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#27272a] bg-[#0d0d0f]">
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-line-strong bg-sunken">
           <Search className="w-4 h-4 text-zinc-400 shrink-0" />
           <input
             type="text"
@@ -238,7 +259,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             }}
             onKeyDown={handleKeyDown}
             placeholder="Type a command or jump to project / environment..."
-            className="w-full bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none font-sans"
+            className="w-full bg-transparent text-sm text-fg placeholder-zinc-500 focus:outline-none font-sans"
           />
           <kbd className="px-1.5 py-0.5 text-[10px] bg-zinc-800 text-zinc-400 border border-zinc-700 rounded font-mono shrink-0">
             ESC
@@ -246,7 +267,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="overflow-y-auto p-2 divide-y divide-[#1e1e22]">
+        <div className="overflow-y-auto p-2 divide-y divide-line">
           {filteredItems.length > 0 ? (
             filteredItems.map((item, idx) => {
               const isSelected = idx === selectedIndex;
@@ -257,14 +278,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   onMouseEnter={() => setSelectedIndex(idx)}
                   className={`flex items-center justify-between px-3 py-2.5 rounded-lg cursor-pointer transition text-xs ${
                     isSelected
-                      ? "bg-indigo-600/15 border border-indigo-500/30 text-white"
+                      ? "bg-indigo-600/15 border border-indigo-500/30 text-fg"
                       : "text-zinc-300 hover:bg-zinc-800/40"
                   }`}
                 >
                   <div className="flex items-center gap-3 truncate">
                     <div className="shrink-0">{item.icon}</div>
                     <div className="truncate">
-                      <div className="font-medium text-white truncate">{item.title}</div>
+                      <div className="font-medium text-fg truncate">{item.title}</div>
                       {item.subtitle && (
                         <div className="text-[11px] text-zinc-400 truncate">{item.subtitle}</div>
                       )}
@@ -284,7 +305,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Footer shortcuts helper */}
-        <div className="px-4 py-2 bg-[#0a0a0b] border-t border-[#1e1e22] flex items-center justify-between text-[11px] text-zinc-500">
+        <div className="px-4 py-2 bg-app border-t border-line flex items-center justify-between text-[11px] text-zinc-500">
           <div className="flex items-center gap-3">
             <span>↑↓ to navigate</span>
             <span>↵ to select</span>

@@ -66,7 +66,7 @@ export const ComparisonView: React.FC = () => {
   return (
     <div className="flex-1 overflow-y-auto p-8 max-w-4xl">
       <div className="mb-6">
-        <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+        <h1 className="text-xl font-bold tracking-tight text-fg flex items-center gap-2">
           <GitCompare className="w-5 h-5 text-indigo-400" />
           <span>Environment Comparison</span>
         </h1>
@@ -76,14 +76,14 @@ export const ComparisonView: React.FC = () => {
       </div>
 
       {/* Selectors */}
-      <div className="bg-[#141416] border border-[#1e1e22] rounded-xl p-5 mb-6">
+      <div className="bg-surface border border-line rounded-xl p-5 mb-6">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
           <div className="md:col-span-2">
             <label className="block text-xs font-medium text-zinc-400 mb-1">Environment A</label>
             <select
               value={envAId}
               onChange={(e) => setEnvAId(e.target.value)}
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg focus:outline-none focus:border-indigo-500"
             >
               <option value="">Select Environment...</option>
               {environments.map((e) => (
@@ -103,7 +103,7 @@ export const ComparisonView: React.FC = () => {
             <select
               value={envBId}
               onChange={(e) => setEnvBId(e.target.value)}
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+              className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg focus:outline-none focus:border-indigo-500"
             >
               <option value="">Select Environment...</option>
               {environments.map((e) => (
@@ -130,36 +130,36 @@ export const ComparisonView: React.FC = () => {
       {comparison && (
         <div className="space-y-4">
           <div className="grid grid-cols-4 gap-3">
-            <div className="bg-[#141416] border border-[#1e1e22] p-3 rounded-lg text-center">
+            <div className="bg-surface border border-line p-3 rounded-lg text-center">
               <span className="text-xl font-bold text-emerald-400">{comparison.identical_count}</span>
               <span className="block text-[10px] text-zinc-500 uppercase mt-0.5">Identical</span>
             </div>
-            <div className="bg-[#141416] border border-[#1e1e22] p-3 rounded-lg text-center">
+            <div className="bg-surface border border-line p-3 rounded-lg text-center">
               <span className="text-xl font-bold text-amber-400">{comparison.different_count}</span>
               <span className="block text-[10px] text-zinc-500 uppercase mt-0.5">Different</span>
             </div>
-            <div className="bg-[#141416] border border-[#1e1e22] p-3 rounded-lg text-center">
+            <div className="bg-surface border border-line p-3 rounded-lg text-center">
               <span className="text-xl font-bold text-rose-400">{comparison.missing_in_a_count}</span>
               <span className="block text-[10px] text-zinc-500 uppercase mt-0.5">Missing in A</span>
             </div>
-            <div className="bg-[#141416] border border-[#1e1e22] p-3 rounded-lg text-center">
+            <div className="bg-surface border border-line p-3 rounded-lg text-center">
               <span className="text-xl font-bold text-rose-400">{comparison.missing_in_b_count}</span>
               <span className="block text-[10px] text-zinc-500 uppercase mt-0.5">Missing in B</span>
             </div>
           </div>
 
-          <div className="bg-[#141416] border border-[#1e1e22] rounded-xl overflow-hidden">
+          <div className="bg-surface border border-line rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#1e1e22] bg-[#0d0d0f]/60 text-zinc-400 font-medium uppercase tracking-wider text-[10px]">
+                <tr className="border-b border-line bg-sunken/60 text-zinc-400 font-medium uppercase tracking-wider text-[10px]">
                   <th className="py-2.5 px-4">Variable Key</th>
                   <th className="py-2.5 px-4 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e1e22]">
+              <tbody className="divide-y divide-line">
                 {comparison.entries.map((entry) => (
                   <tr key={entry.key} className="hover:bg-zinc-800/20">
-                    <td className="py-2.5 px-4 font-mono font-medium text-white">{entry.key}</td>
+                    <td className="py-2.5 px-4 font-mono font-medium text-fg">{entry.key}</td>
                     <td className="py-2.5 px-4 text-right">{getStatusBadge(entry.status)}</td>
                   </tr>
                 ))}

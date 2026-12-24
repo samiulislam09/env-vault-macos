@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
+import { dotenvValue, shellDoubleQuote } from "../lib/escape";
+import { copyAsyncText } from "../lib/clipboard";
 import {
   Download,
   Copy,
@@ -33,6 +35,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
   const [progressText, setProgressText] = useState("");
   const [copied, setCopied] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -73,17 +76,8 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
       const envList = [];
       for (const env of envs) {
         setProgressText(`Exporting ${proj.name} → ${env.name}...`);
-        const vars = await api.listVariables(env.id);
-
-        const varList = [];
-        for (const v of vars) {
-          try {
-            const val = await api.revealVariableValue(env.id, v.id);
-            varList.push({ key: v.key, value: val, type: v.var_type });
-          } catch (e) {
-            varList.push({ key: v.key, value: "", type: v.var_type });
-          }
-        }
+        const revealed = await api.revealEnvironmentValues(env.id);
+        const varList = revealed.map((v) => ({ key: v.key, value: v.value, type: v.var_type }));
 
         envList.push({
           envName: env.name,
@@ -137,7 +131,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
           shellOutput += `# Load ${p.projectName} (${e.envName})\n`;
           shellOutput += `${funcName}() {\n`;
           e.variables.forEach((v) => {
-            shellOutput += `  export ${v.key}="${v.value.replace(/"/g, '\\"')}"\n`;
+            shellOutput += `  export ${v.key}=${shellDoubleQuote(v.value)}\n`;
           });
           shellOutput += `  echo "Loaded ${e.variables.length} environment variables for ${p.projectName} (${e.envName})"\n`;
           shellOutput += `}\n\n`;
@@ -167,14 +161,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
           dotenvOutput += `# (No variables configured in this environment)\n\n`;
         } else {
           e.variables.forEach((v) => {
-            const hasSpacesOrQuotes =
-              v.value.includes(" ") ||
-              v.value.includes('"') ||
-              v.value.includes("\n") ||
-              v.value.includes("#");
-            const formattedVal = hasSpacesOrQuotes
-              ? `"${v.value.replace(/"/g, '\\"')}"`
-              : v.value;
+            const formattedVal = dotenvValue(v.value);
             dotenvOutput += `${v.key}=${formattedVal}\n`;
           });
           dotenvOutput += `\n`;
@@ -187,14 +174,16 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
 
   const handleCopy = async () => {
     setError(null);
+    setSavedPath(null);
+    setLoading(true);
     try {
-      setLoading(true);
-      const text = await generateFullExport();
-      await navigator.clipboard.writeText(text);
+      // Must start synchronously inside the click so WebKit keeps the
+      // user activation while the export is generated.
+      await copyAsyncText(generateFullExport());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (e: any) {
-      setError("Failed to copy export: " + e.toString());
+      setError("Failed to copy export: " + (e?.message ?? String(e)));
     } finally {
       setLoading(false);
       setProgressText("");
@@ -203,47 +192,27 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
 
   const handleDownload = async () => {
     setError(null);
+    setSavedPath(null);
+
+    const ext = format === "json" ? "json" : format === "shell" ? "sh" : "env";
+    const defaultFilename = `localvault-all-envs-${new Date().toISOString().slice(0, 10)}.${ext}`;
+
     try {
+      // Ask where to save first, so cancelling doesn't decrypt anything.
+      const downloads = await api.getDownloadsDir().catch(() => undefined);
+      const chosen = await api.pickExportPath(downloads, defaultFilename);
+      if (!chosen) return; // user cancelled
+
       setLoading(true);
       const text = await generateFullExport();
+      setProgressText("Writing file...");
+      const written = await api.writeExportedFile(chosen, text);
 
-      const ext = format === "json" ? "json" : format === "shell" ? "sh" : "env";
-      const defaultFilename = `localvault-all-envs-${new Date().toISOString().slice(0, 10)}.${ext}`;
-
-      try {
-        const downloads = await api.getDownloadsDir();
-        const chosen = await api.pickExportPath(downloads, defaultFilename);
-        if (chosen) {
-          await api.writeExportedFile(chosen, text);
-          setDownloaded(true);
-          setTimeout(() => setDownloaded(false), 2000);
-          return;
-        } else {
-          // User cancelled file picker dialog
-          return;
-        }
-      } catch (nativeErr) {
-        console.warn("Native file picker unavailable, using fallback:", nativeErr);
-      }
-
-      const mime =
-        format === "json"
-          ? "application/json"
-          : format === "shell"
-          ? "application/x-sh"
-          : "text/plain";
-      const blob = new Blob([text], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = defaultFilename;
-      a.click();
-      URL.revokeObjectURL(url);
-
+      setSavedPath(written);
       setDownloaded(true);
       setTimeout(() => setDownloaded(false), 2000);
     } catch (e: any) {
-      setError("Failed to download export: " + e.toString());
+      setError("Failed to save export: " + (e?.message ?? String(e)));
     } finally {
       setLoading(false);
       setProgressText("");
@@ -252,10 +221,10 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#141416] border border-[#27272a] rounded-xl w-full max-w-lg p-6 shadow-2xl">
+      <div className="bg-surface border border-line-strong rounded-xl w-full max-w-lg p-6 shadow-2xl">
         <div className="flex items-center gap-2.5 mb-2">
           <Download className="w-5 h-5 text-indigo-400" />
-          <h3 className="font-semibold text-white text-base">
+          <h3 className="font-semibold text-fg text-base">
             Export All Environments
           </h3>
         </div>
@@ -264,8 +233,15 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
         </p>
 
         {error && (
-          <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs mb-4">
+          <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-lg text-rose-300 text-xs mb-4 break-words">
             {error}
+          </div>
+        )}
+
+        {savedPath && (
+          <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-300 text-xs mb-4 flex items-start gap-2">
+            <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span className="font-mono break-all">Saved to {savedPath}</span>
           </div>
         )}
 
@@ -290,7 +266,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
               className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-medium border transition ${
                 format === "dotenv"
                   ? "bg-indigo-600/15 border-indigo-500/40 text-indigo-300"
-                  : "bg-[#0d0d0f] border-[#27272a] text-zinc-400 hover:text-white"
+                  : "bg-sunken border-line-strong text-zinc-400 hover:text-fg"
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -303,7 +279,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
               className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-medium border transition ${
                 format === "json"
                   ? "bg-indigo-600/15 border-indigo-500/40 text-indigo-300"
-                  : "bg-[#0d0d0f] border-[#27272a] text-zinc-400 hover:text-white"
+                  : "bg-sunken border-line-strong text-zinc-400 hover:text-fg"
               }`}
             >
               <Braces className="w-3.5 h-3.5" />
@@ -316,7 +292,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
               className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-medium border transition ${
                 format === "shell"
                   ? "bg-indigo-600/15 border-indigo-500/40 text-indigo-300"
-                  : "bg-[#0d0d0f] border-[#27272a] text-zinc-400 hover:text-white"
+                  : "bg-sunken border-line-strong text-zinc-400 hover:text-fg"
               }`}
             >
               <FileCode className="w-3.5 h-3.5" />
@@ -350,7 +326,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#0a0a0b] border border-[#27272a] rounded-lg p-2 max-h-36 overflow-y-auto space-y-1">
+          <div className="bg-app border border-line-strong rounded-lg p-2 max-h-36 overflow-y-auto space-y-1">
             {projects.map((p) => {
               const isChecked = selectedProjectIds.includes(p.id);
               return (
@@ -386,11 +362,11 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
         )}
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#1e1e22]">
+        <div className="flex items-center justify-between pt-2 border-t border-line">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-zinc-400 hover:text-white text-xs font-medium transition"
+            className="px-3 py-1.5 text-zinc-400 hover:text-fg text-xs font-medium transition"
           >
             Cancel
           </button>

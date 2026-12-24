@@ -1,5 +1,103 @@
 @import "tailwindcss";
 
+/*
+ * Theming
+ * -------
+ * Semantic surface tokens below replace hardcoded hex colors in components
+ * (bg-app, bg-surface, border-line, text-fg, ...). Dark values live in @theme;
+ * the light theme overrides them, plus remaps the zinc and pale accent shades,
+ * under :root[data-theme="light"]. src/lib/theme.ts sets data-theme.
+ */
+@theme {
+  --color-app: #0a0a0b;          /* window background */
+  --color-panel: #111113;        /* toolbars / headers */
+  --color-surface: #141416;      /* cards, modals, sidebar */
+  --color-raised: #16161a;       /* hover on panel rows */
+  --color-sunken: #0d0d0f;       /* inset areas inside surfaces */
+  --color-row: #101013;          /* table rows */
+  --color-line: #1e1e22;         /* subtle borders */
+  --color-line-strong: #27272a;  /* input / control borders */
+  --color-fg: #fafafa;           /* primary text */
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-app: #f4f4f5;
+  --color-panel: #fafafa;
+  --color-surface: #ffffff;
+  --color-raised: #f4f4f5;
+  --color-sunken: #f4f4f5;
+  --color-row: #ffffff;
+  --color-line: #e4e4e7;
+  --color-line-strong: #d4d4d8;
+  --color-fg: #18181b;
+
+  /* zinc: full inversion so neutral text/borders/fills stay legible */
+  --color-zinc-50: oklch(14.1% 0.005 285.823);
+  --color-zinc-100: oklch(21% 0.006 285.885);
+  --color-zinc-200: oklch(27.4% 0.006 286.033);
+  --color-zinc-300: oklch(37% 0.013 285.805);
+  --color-zinc-400: oklch(44.2% 0.017 285.786);
+  --color-zinc-600: oklch(70.5% 0.015 286.067);
+  --color-zinc-700: oklch(87.1% 0.006 286.286);
+  --color-zinc-800: oklch(92% 0.004 286.32);
+  --color-zinc-900: oklch(96.7% 0.001 286.375);
+  --color-zinc-950: oklch(98.5% 0 none);
+  /* indigo: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-indigo-200: oklch(39.8% 0.195 277.366);
+  --color-indigo-300: oklch(45.7% 0.24 277.023);
+  --color-indigo-400: oklch(51.1% 0.262 276.966);
+  --color-indigo-800: oklch(87% 0.065 274.039);
+  --color-indigo-900: oklch(93% 0.034 272.788);
+  --color-indigo-950: oklch(96.2% 0.018 272.314);
+  /* rose: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-rose-200: oklch(45.5% 0.188 13.697);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-400: oklch(58.6% 0.253 17.585);
+  --color-rose-800: oklch(89.2% 0.058 10.001);
+  --color-rose-900: oklch(94.1% 0.03 12.58);
+  --color-rose-950: oklch(96.9% 0.015 12.422);
+  /* emerald: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-emerald-200: oklch(43.2% 0.095 166.913);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(59.6% 0.145 163.225);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+  --color-emerald-900: oklch(95% 0.052 163.051);
+  --color-emerald-950: oklch(97.9% 0.021 166.113);
+  /* amber: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-amber-200: oklch(47.3% 0.137 46.201);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-400: oklch(66.6% 0.179 58.318);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(96.2% 0.059 95.617);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  /* cyan: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-cyan-200: oklch(45% 0.085 224.283);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-400: oklch(60.9% 0.126 221.723);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(95.6% 0.045 203.388);
+  --color-cyan-950: oklch(98.4% 0.019 200.873);
+  /* violet: pale text shades become deep ones; solid 500-700 buttons keep their look */
+  --color-violet-200: oklch(43.2% 0.232 292.759);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-400: oklch(54.1% 0.281 293.009);
+  --color-violet-800: oklch(89.4% 0.057 293.283);
+  --color-violet-900: oklch(94.3% 0.029 294.588);
+  --color-violet-950: oklch(96.9% 0.016 293.756);
+}
+
+/* Lighter modal backdrop in light mode */
+:root[data-theme="light"] .bg-black\/60,
+:root[data-theme="light"] .bg-black\/70 {
+  background-color: rgb(24 24 27 / 0.35);
+}
+
 @layer base {
   :root {
     --background: 240 10% 4%;

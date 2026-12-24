@@ -27,7 +27,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
     <div className="flex-1 overflow-y-auto p-8 max-w-5xl">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-fg">Dashboard</h1>
           <p className="text-xs text-zinc-400 mt-1">
             Local-first, encrypted secrets overview.
           </p>
@@ -57,16 +57,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
 
       {/* Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="bg-[#141416] border border-[#1e1e22] rounded-xl p-5">
+        <div className="bg-surface border border-line rounded-xl p-5">
           <div className="flex items-center justify-between text-zinc-400 mb-3">
             <span className="text-xs font-medium uppercase tracking-wider">Projects</span>
             <FolderGit2 className="w-4 h-4 text-indigo-400" />
           </div>
-          <div className="text-3xl font-bold text-white">{projects.length}</div>
+          <div className="text-3xl font-bold text-fg">{projects.length}</div>
           <span className="text-[11px] text-zinc-500 mt-1 block">Active developer projects</span>
         </div>
 
-        <div className="bg-[#141416] border border-[#1e1e22] rounded-xl p-5">
+        <div className="bg-surface border border-line rounded-xl p-5">
           <div className="flex items-center justify-between text-zinc-400 mb-3">
             <span className="text-xs font-medium uppercase tracking-wider">Security State</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -75,7 +75,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
           <span className="text-[11px] text-zinc-500 mt-1 block">Argon2id Memory-Hard KDF</span>
         </div>
 
-        <div className="bg-[#141416] border border-[#1e1e22] rounded-xl p-5">
+        <div className="bg-surface border border-line rounded-xl p-5">
           <div className="flex items-center justify-between text-zinc-400 mb-3">
             <span className="text-xs font-medium uppercase tracking-wider">Storage Path</span>
             <HardDrive className="w-4 h-4 text-indigo-400" />
@@ -88,13 +88,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
       </div>
 
       {/* Project list cards */}
-      <h2 className="text-sm font-semibold text-white mb-4">Your Projects</h2>
+      <h2 className="text-sm font-semibold text-fg mb-4">Your Projects</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {projects.map((proj) => (
           <div
             key={proj.id}
             onClick={() => selectProject(proj.id)}
-            className="group bg-[#141416] border border-[#1e1e22] hover:border-indigo-500/40 rounded-xl p-5 cursor-pointer transition shadow-sm hover:shadow-indigo-500/5"
+            className="group bg-surface border border-line hover:border-indigo-500/40 rounded-xl p-5 cursor-pointer transition shadow-sm hover:shadow-indigo-500/5"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -102,7 +102,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewProject }) =>
                   <FolderGit2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-sm text-white group-hover:text-indigo-300 transition">
+                  <h3 className="font-semibold text-sm text-fg group-hover:text-indigo-300 transition">
                     {proj.name}
                   </h3>
                   {proj.description && (

@@ -133,10 +133,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#141416] border border-[#1e1e22] rounded-xl w-full max-w-lg p-6 shadow-2xl">
+      <div className="bg-surface border border-line rounded-xl w-full max-w-lg p-6 shadow-2xl">
         <div className="flex items-center gap-2.5 mb-3">
           <FileUp className="w-5 h-5 text-indigo-400" />
-          <h3 className="font-semibold text-white text-sm">
+          <h3 className="font-semibold text-fg text-sm">
             Export Secrets: {activeEnv.name}
           </h3>
         </div>
@@ -185,7 +185,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
                 value={destPath}
                 onChange={(e) => setDestPath(e.target.value)}
                 placeholder="/Users/username/Downloads/project.env"
-                className="flex-1 bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500 truncate"
+                className="flex-1 bg-app border border-line-strong rounded-lg px-3 py-2 text-xs font-mono text-fg focus:outline-none focus:border-indigo-500 truncate"
               />
               <button
                 type="button"
@@ -209,7 +209,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
             <select
               value={format}
               onChange={(e) => handleFormatChange(e.target.value)}
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="dotenv">Standard .env (KEY=VALUE)</option>
               <option value="json">JSON Object (key: value)</option>
@@ -230,7 +230,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose }) => 
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 text-zinc-400 hover:text-white text-xs font-medium transition cursor-pointer"
+              className="px-3 py-1.5 text-zinc-400 hover:text-fg text-xs font-medium transition cursor-pointer"
             >
               Cancel
             </button>

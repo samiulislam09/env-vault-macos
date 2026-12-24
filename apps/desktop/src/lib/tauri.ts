@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BackupSummary,
+  BackupVerification,
   ComparisonResult,
   EnvironmentRecord,
   ImportPreview,
   ProjectRecord,
+  RevealedVariable,
   UnlockResponse,
   VariableSummary,
   VaultCreated,
@@ -88,6 +91,9 @@ export const api = {
       varId,
       var_id: varId,
     }),
+  /** Decrypts every value in one environment. Only for explicit export/copy actions. */
+  revealEnvironmentValues: (envId: string) =>
+    invoke<RevealedVariable[]>("reveal_environment_values_cmd", { envId }),
   createVariable: (input: {
     envId: string;
     key: string;
@@ -161,8 +167,9 @@ export const api = {
       defaultFilename,
       default_filename: defaultFilename,
     }),
+  pickBackupFile: () => invoke<string | null>("pick_backup_file_cmd"),
   writeExportedFile: (destPath: string, content: string) =>
-    invoke<void>("write_exported_file_cmd", {
+    invoke<string>("write_exported_file_cmd", {
       destPath,
       dest_path: destPath,
       content,
@@ -170,15 +177,9 @@ export const api = {
 
   // Backups
   createBackup: (passphrase: string, destPath?: string) =>
-    invoke<{ filePath: string; fileSizeBytes: number; createdAt: number }>(
-      "create_backup_cmd",
-      { passphrase, destPath }
-    ),
+    invoke<BackupSummary>("create_backup_cmd", { passphrase, destPath }),
   verifyBackup: (backupPath: string, passphrase: string) =>
-    invoke<{ isValid: boolean; fileCount: number; createdAt: number }>(
-      "verify_backup_cmd",
-      { backupPath, passphrase }
-    ),
+    invoke<BackupVerification>("verify_backup_cmd", { backupPath, passphrase }),
   restoreBackup: (backupPath: string, passphrase: string) =>
     invoke<number>("restore_backup_cmd", { backupPath, passphrase }),
 };

@@ -49,10 +49,10 @@ export const VaultSetup: React.FC = () => {
   if (recoveryKey) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen px-6 py-12">
-        <div className="w-full max-w-lg bg-[#141416] border border-[#1e1e22] rounded-xl p-8 shadow-2xl">
+        <div className="w-full max-w-lg bg-surface border border-line rounded-xl p-8 shadow-2xl">
           <div className="flex items-center gap-3 mb-4 text-emerald-400">
             <Shield className="w-8 h-8" />
-            <h1 className="text-2xl font-semibold text-white">Vault Created</h1>
+            <h1 className="text-2xl font-semibold text-fg">Vault Created</h1>
           </div>
 
           <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg mb-6 flex items-start gap-3">
@@ -68,12 +68,12 @@ export const VaultSetup: React.FC = () => {
             <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400 block mb-2">
               Emergency Recovery Key
             </label>
-            <div className="bg-[#0a0a0b] border border-[#27272a] rounded-lg p-4 font-mono text-sm text-indigo-300 break-all select-all flex items-center justify-between gap-3">
+            <div className="bg-app border border-line-strong rounded-lg p-4 font-mono text-sm text-indigo-300 break-all select-all flex items-center justify-between gap-3">
               <span>{recoveryKey}</span>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="p-2 hover:bg-zinc-800 rounded-md transition text-zinc-400 hover:text-white shrink-0"
+                className="p-2 hover:bg-zinc-800 rounded-md transition text-zinc-400 hover:text-fg shrink-0"
                 title="Copy Key"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
@@ -107,14 +107,14 @@ export const VaultSetup: React.FC = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-6 py-12">
-      <div className="w-full max-w-md bg-[#141416] border border-[#1e1e22] rounded-xl p-8 shadow-2xl">
+      <div className="w-full max-w-md bg-surface border border-line rounded-xl p-8 shadow-2xl">
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo.png"
             alt="LocalVault"
             className="w-16 h-16 rounded-2xl mb-4 shadow-xl border border-indigo-500/30 object-contain"
           />
-          <h1 className="text-2xl font-bold tracking-tight text-white">Create LocalVault</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-fg">Create LocalVault</h1>
           <p className="text-sm text-zinc-400 mt-1">
             Zero-cloud, zero-database local encrypted secrets storage.
           </p>
@@ -138,7 +138,7 @@ export const VaultSetup: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3.5 py-2.5 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
             <p className="text-[11px] text-zinc-500 mt-1">
@@ -156,7 +156,7 @@ export const VaultSetup: React.FC = () => {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+              className="w-full bg-app border border-line-strong rounded-lg px-3.5 py-2.5 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
 

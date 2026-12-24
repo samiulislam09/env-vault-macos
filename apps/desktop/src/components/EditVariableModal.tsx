@@ -67,10 +67,10 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#141416] border border-[#27272a] rounded-xl w-full max-w-md p-6 shadow-2xl">
+      <div className="bg-surface border border-line-strong rounded-xl w-full max-w-md p-6 shadow-2xl">
         <div className="flex items-center gap-2.5 mb-4">
           <Edit2 className="w-5 h-5 text-indigo-400" />
-          <h3 className="font-semibold text-white text-sm">Edit Variable</h3>
+          <h3 className="font-semibold text-fg text-sm">Edit Variable</h3>
         </div>
 
         {error && (
@@ -87,7 +87,7 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
               required
               value={key}
               onChange={(e) => setKey(e.target.value)}
-              className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+              className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-sm text-fg font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
 
@@ -112,10 +112,10 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
                 placeholder="Enter new secret value..."
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-sm text-fg font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             ) : (
-              <div className="p-2.5 bg-[#0a0a0b] border border-[#27272a] rounded-lg text-xs font-mono text-zinc-500">
+              <div className="p-2.5 bg-app border border-line-strong rounded-lg text-xs font-mono text-zinc-500">
                 •••••••••••• (Encrypted in vault)
               </div>
             )}
@@ -127,7 +127,7 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
               <select
                 value={varType}
                 onChange={(e) => setVarType(e.target.value as VarType)}
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg focus:outline-none focus:border-indigo-500 transition"
               >
                 <option value="secret">Secret</option>
                 <option value="public">Public</option>
@@ -146,7 +146,7 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
                 placeholder="Optional description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           </div>
@@ -155,7 +155,7 @@ export const EditVariableModal: React.FC<EditVariableModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-2 text-zinc-400 hover:text-white text-xs font-medium transition"
+              className="px-3 py-2 text-zinc-400 hover:text-fg text-xs font-medium transition"
             >
               Cancel
             </button>

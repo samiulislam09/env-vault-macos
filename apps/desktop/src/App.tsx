@@ -54,7 +54,7 @@ export const App: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#0a0a0b] text-zinc-400">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-app text-zinc-400">
         <Loader2 className="w-6 h-6 animate-spin text-indigo-500 mb-3" />
         <span className="text-xs">Accessing LocalVault storage...</span>
       </div>
@@ -70,14 +70,14 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen bg-[#0a0a0b] text-[#fafafa] overflow-hidden select-none">
+    <div className="flex h-screen bg-app text-fg overflow-hidden select-none">
       <Sidebar
         onNewProject={() => setIsProjectModalOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onNewEnvironment={() => setIsEnvModalOpen(true)}
       />
 
-      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-[#0a0a0b]">
+      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-app">
         {activeView === "dashboard" && (
           <DashboardView onNewProject={() => setIsProjectModalOpen(true)} />
         )}

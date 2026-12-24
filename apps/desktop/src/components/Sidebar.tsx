@@ -11,8 +11,11 @@ import {
   ChevronDown,
   ChevronRight,
   LayoutDashboard,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
+import { useTheme } from "../lib/theme";
 
 interface SidebarProps {
   onNewProject: () => void;
@@ -36,6 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const projectEnvironments = useVaultStore((s) => s.projectEnvironments);
   const deleteProject = useVaultStore((s) => s.deleteProject);
   const lockVault = useVaultStore((s) => s.lockVault);
+  const { resolved: resolvedTheme, toggle: toggleTheme } = useTheme();
 
   const [projectToDelete, setProjectToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -98,16 +102,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="w-64 bg-[#0d0d0f] border-r border-[#1e1e22] flex flex-col h-screen select-none shrink-0">
+    <aside className="w-64 bg-sunken border-r border-line flex flex-col h-screen select-none shrink-0">
       {/* Brand header */}
-      <div className="h-14 px-4 border-b border-[#1e1e22] flex items-center justify-between">
+      <div className="h-14 px-4 border-b border-line flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img
             src="/logo.png"
             alt="LocalVault"
             className="w-7 h-7 rounded-lg object-contain shadow-sm border border-indigo-500/30"
           />
-          <span className="font-semibold text-sm tracking-tight text-white">LocalVault</span>
+          <span className="font-semibold text-sm tracking-tight text-fg">LocalVault</span>
         </div>
         <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           Encrypted
@@ -120,7 +124,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="w-full flex items-center justify-between px-3 py-2 mb-2 bg-[#141416] hover:bg-zinc-800 text-zinc-400 hover:text-white border border-[#27272a] rounded-lg text-xs font-medium transition group"
+          className="w-full flex items-center justify-between px-3 py-2 mb-2 bg-surface hover:bg-zinc-800 text-zinc-400 hover:text-fg border border-line-strong rounded-lg text-xs font-medium transition group"
         >
           <div className="flex items-center gap-2">
             <Search className="w-3.5 h-3.5 text-zinc-500 group-hover:text-indigo-400 transition" />
@@ -136,8 +140,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={() => setActiveView("dashboard")}
           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
             activeView === "dashboard"
-              ? "bg-zinc-800/80 text-white"
-              : "text-zinc-400 hover:text-white hover:bg-zinc-800/40"
+              ? "bg-zinc-800/80 text-fg"
+              : "text-zinc-400 hover:text-fg hover:bg-zinc-800/40"
           }`}
         >
           <LayoutDashboard className="w-4 h-4" />
@@ -149,8 +153,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={() => setActiveView("compare")}
           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
             activeView === "compare"
-              ? "bg-zinc-800/80 text-white"
-              : "text-zinc-400 hover:text-white hover:bg-zinc-800/40"
+              ? "bg-zinc-800/80 text-fg"
+              : "text-zinc-400 hover:text-fg hover:bg-zinc-800/40"
           }`}
         >
           <GitCompare className="w-4 h-4" />
@@ -162,8 +166,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={() => setActiveView("settings")}
           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
             activeView === "settings"
-              ? "bg-zinc-800/80 text-white"
-              : "text-zinc-400 hover:text-white hover:bg-zinc-800/40"
+              ? "bg-zinc-800/80 text-fg"
+              : "text-zinc-400 hover:text-fg hover:bg-zinc-800/40"
           }`}
         >
           <Settings className="w-4 h-4" />
@@ -196,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onNewProject}
-              className="p-1 hover:text-white hover:bg-zinc-800 rounded transition"
+              className="p-1 hover:text-fg hover:bg-zinc-800 rounded transition"
               title="Create Project"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -222,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-xs font-medium transition cursor-pointer group ${
                     isSelected
                       ? "bg-indigo-600/15 text-indigo-400 border border-indigo-500/20"
-                      : "text-zinc-300 hover:bg-zinc-800/40 hover:text-white"
+                      : "text-zinc-300 hover:bg-zinc-800/40 hover:text-fg"
                   }`}
                 >
                   <div className="flex items-center gap-1.5 truncate">
@@ -327,12 +331,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Footer Lock Action */}
-      <div className="p-3 border-t border-[#1e1e22]">
+      {/* Footer: theme toggle + lock */}
+      <div className="p-3 border-t border-line flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          className="shrink-0 flex items-center justify-center w-9 h-[34px] bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-fg rounded-lg transition"
+        >
+          {resolvedTheme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+        </button>
         <button
           type="button"
           onClick={() => lockVault()}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-zinc-900 hover:bg-rose-950/40 hover:text-rose-300 border border-zinc-800 hover:border-rose-800/40 text-zinc-400 rounded-lg text-xs font-medium transition"
+          className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-zinc-900 hover:bg-rose-950/40 hover:text-rose-300 border border-zinc-800 hover:border-rose-800/40 text-zinc-400 rounded-lg text-xs font-medium transition"
         >
           <Lock className="w-3.5 h-3.5" />
           <span>Lock Vault (⌘L)</span>
