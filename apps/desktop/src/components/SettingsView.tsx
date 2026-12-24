@@ -1,7 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
-import { Settings, Shield, HardDrive, Download, Upload, CheckCircle2, AlertTriangle, FolderOpen, Sun, Moon, Monitor, Palette } from "lucide-react";
+import { Settings, Shield, HardDrive, Download, Upload, CheckCircle2, AlertTriangle, FolderOpen, Sun, Moon, Monitor, Palette, Timer, ClipboardX, Fingerprint } from "lucide-react";
+import {
+  AUTO_LOCK_OPTIONS,
+  CLIPBOARD_CLEAR_OPTIONS,
+  updateSecurityPrefs,
+  useSecurityPrefs,
+} from "../lib/security-prefs";
+import type { BiometricStatus } from "../lib/types";
 import { useTheme, type ThemePreference } from "../lib/theme";
 import { ConfirmModal } from "./ConfirmModal";
 
@@ -10,6 +17,30 @@ export const SettingsView: React.FC = () => {
   const checkStatus = useVaultStore((s) => s.checkStatus);
   const lockVault = useVaultStore((s) => s.lockVault);
   const { preference: themePref, setPreference: setThemePref } = useTheme();
+  const securityPrefs = useSecurityPrefs();
+
+  // ---- Touch ID ----
+  const [bio, setBio] = useState<BiometricStatus | null>(null);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
+  useEffect(() => {
+    api.biometricStatus().then(setBio).catch(() => setBio({ available: false, enabled: false }));
+  }, []);
+  const toggleTouchId = async () => {
+    if (!bio) return;
+    setBioError(null);
+    setBioBusy(true);
+    try {
+      if (bio.enabled) await api.disableBiometricUnlock();
+      else await api.enableBiometricUnlock();
+      setBio(await api.biometricStatus());
+    } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      if (!/cancel/i.test(msg)) setBioError(msg);
+    } finally {
+      setBioBusy(false);
+    }
+  };
   const [backupPassphrase, setBackupPassphrase] = useState("");
   const [backupSuccess, setBackupSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -129,6 +160,96 @@ export const SettingsView: React.FC = () => {
             <span className="text-fg font-mono font-medium">Write-Ahead Journal + Fsync</span>
           </div>
         </div>
+      </div>
+
+      {/* Security */}
+      <div className="bg-surface border border-line rounded-xl p-5 space-y-5">
+        <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
+          <Shield className="w-4 h-4 text-indigo-400" />
+          <span>Security</span>
+        </h2>
+
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-xs font-medium text-fg flex items-center gap-1.5">
+              <Timer className="w-3.5 h-3.5 text-zinc-400" /> Auto-lock
+            </div>
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              Lock after this long without activity. Time the Mac spends asleep counts.
+            </p>
+          </div>
+          <select
+            value={securityPrefs.autoLockMinutes}
+            onChange={(e) => updateSecurityPrefs({ autoLockMinutes: Number(e.target.value) })}
+            className="shrink-0 bg-sunken border border-line-strong rounded-lg px-2.5 py-1.5 text-xs text-fg focus:outline-none focus:border-indigo-500"
+            aria-label="Auto-lock after"
+          >
+            {AUTO_LOCK_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {m === 0 ? "Never" : m === 60 ? "1 hour" : `${m} minute${m === 1 ? "" : "s"}`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-xs font-medium text-fg flex items-center gap-1.5">
+              <ClipboardX className="w-3.5 h-3.5 text-zinc-400" /> Clear copied secrets
+            </div>
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              Wipe the clipboard after a copy, unless you've copied something else since. Copies
+              are also hidden from clipboard-history apps.
+            </p>
+          </div>
+          <select
+            value={securityPrefs.clipboardClearSeconds}
+            onChange={(e) => updateSecurityPrefs({ clipboardClearSeconds: Number(e.target.value) })}
+            className="shrink-0 bg-sunken border border-line-strong rounded-lg px-2.5 py-1.5 text-xs text-fg focus:outline-none focus:border-indigo-500"
+            aria-label="Clear clipboard after"
+          >
+            {CLIPBOARD_CLEAR_OPTIONS.map((sec) => (
+              <option key={sec} value={sec}>
+                {sec === 0 ? "Never" : sec >= 60 ? `${sec / 60} minute${sec === 60 ? "" : "s"}` : `${sec} seconds`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {bio?.available && (
+          <div className="pt-4 border-t border-line">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-xs font-medium text-fg flex items-center gap-1.5">
+                  <Fingerprint className="w-3.5 h-3.5 text-zinc-400" /> Unlock with Touch ID
+                </div>
+                <p className="text-[11px] text-zinc-500 mt-0.5 max-w-md">
+                  Keeps the vault key in your macOS login Keychain and releases it only after Touch
+                  ID. Your master password is still needed if Touch ID is turned off or the vault is
+                  restored.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={bio.enabled}
+                aria-label="Unlock with Touch ID"
+                disabled={bioBusy}
+                onClick={toggleTouchId}
+                className={`shrink-0 relative w-9 h-5 rounded-full transition disabled:opacity-50 ${
+                  bio.enabled ? "bg-indigo-600" : "bg-zinc-700"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    bio.enabled ? "translate-x-4" : ""
+                  }`}
+                />
+              </button>
+            </div>
+            {bioError && <p className="mt-2 text-[11px] text-rose-400">{bioError}</p>}
+          </div>
+        )}
       </div>
 
       {/* Appearance */}

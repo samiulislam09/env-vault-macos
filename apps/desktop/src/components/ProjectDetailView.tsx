@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
+import { copyVariableValue } from "../lib/clipboard";
 import {
   Plus,
   Eye,
@@ -200,14 +201,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     }
   };
 
-  const handleCopyValue = async (varId: string, fallbackValue?: string) => {
+  const handleCopyValue = async (varId: string) => {
     if (!activeEnvironmentId) return;
     try {
-      let textToCopy = revealedValues[varId] || fallbackValue;
-      if (!textToCopy) {
-        textToCopy = await api.revealVariableValue(activeEnvironmentId, varId);
-      }
-      await navigator.clipboard.writeText(textToCopy);
+      // Copied straight from the vault by Rust; the value never enters the UI.
+      await copyVariableValue(activeEnvironmentId, varId);
       setCopiedKey(varId);
       setTimeout(() => setCopiedKey(null), 2000);
     } catch (e) {

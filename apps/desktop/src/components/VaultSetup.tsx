@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { copySecretText } from "../lib/clipboard";
 import { useVaultStore } from "../stores/vault-store";
 import { Shield, Key, Copy, Check, AlertTriangle, ArrowRight } from "lucide-react";
 
@@ -40,7 +41,7 @@ export const VaultSetup: React.FC = () => {
 
   const handleCopy = () => {
     if (recoveryKey) {
-      navigator.clipboard.writeText(recoveryKey);
+      copySecretText(recoveryKey).catch((e) => console.error("Failed to copy recovery key:", e));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }

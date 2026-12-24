@@ -42,5 +42,8 @@ pub async fn restore_backup_cmd(
     let _ = state.lock();
 
     let restored = restore_encrypted_backup(p, &passphrase, &paths).map_err(|e| e.to_string())?;
+
+    // The vault was replaced: any Touch ID key belongs to the old one.
+    crate::commands::biometric::reset_biometric(&paths);
     Ok(restored)
 }

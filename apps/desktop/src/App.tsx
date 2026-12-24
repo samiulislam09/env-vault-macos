@@ -15,6 +15,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { QuickExportModal } from "./components/QuickExportModal";
 import { SecurityAuditModal } from "./components/SecurityAuditModal";
 import { Loader2 } from "lucide-react";
+import { useAutoLock } from "./lib/useAutoLock";
 
 export const App: React.FC = () => {
   const isInitialized = useVaultStore((s) => s.isInitialized);
@@ -36,6 +37,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     checkStatus();
   }, [checkStatus]);
+
+  // Lock after the configured idle time (Settings → Security).
+  useAutoLock(isUnlocked, lockVault);
 
   // Global shortcuts for Cmd+K and Cmd+L
   useEffect(() => {

@@ -8,4 +8,4 @@ pub use create::{create_vault, VaultCreated};
 pub use header::VaultHeader;
 pub use manifest::{EnvironmentEntry, Manifest, ProjectEntry, WorkspaceEntry};
 pub use state::{UnlockedVault, VaultState};
-pub use unlock::{unlock_vault, unlock_with_recovery};
+pub use unlock::{unlock_vault, unlock_with_recovery, unlock_with_vek};

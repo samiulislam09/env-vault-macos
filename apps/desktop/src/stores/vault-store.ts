@@ -34,6 +34,7 @@ interface VaultState {
   createVault: (password: string) => Promise<string>;
   unlockVault: (password: string) => Promise<void>;
   unlockWithRecovery: (recoveryKey: string) => Promise<void>;
+  unlockWithBiometric: () => Promise<void>;
   lockVault: () => Promise<void>;
 
   // Selection
@@ -119,6 +120,17 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       await get().refreshProjects();
     } catch (e: any) {
       set({ error: e.toString(), isLoading: false });
+      throw e;
+    }
+  },
+
+  unlockWithBiometric: async () => {
+    try {
+      set({ error: null });
+      await api.unlockWithBiometric();
+      set({ isUnlocked: true });
+      await get().refreshProjects();
+    } catch (e: any) {
       throw e;
     }
   },

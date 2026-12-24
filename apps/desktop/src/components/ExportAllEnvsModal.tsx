@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
 import { dotenvValue, shellDoubleQuote } from "../lib/escape";
-import { copyAsyncText } from "../lib/clipboard";
+import { copySecretText } from "../lib/clipboard";
 import {
   Download,
   Copy,
@@ -177,9 +177,7 @@ export const ExportAllEnvsModal: React.FC<ExportAllEnvsModalProps> = ({
     setSavedPath(null);
     setLoading(true);
     try {
-      // Must start synchronously inside the click so WebKit keeps the
-      // user activation while the export is generated.
-      await copyAsyncText(generateFullExport());
+      await copySecretText(await generateFullExport());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (e: any) {

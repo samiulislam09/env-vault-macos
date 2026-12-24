@@ -115,3 +115,10 @@ export interface BackupVerification {
   fileCount: number;
   createdAt: number;
 }
+
+export interface BiometricStatus {
+  /** Touch ID hardware present and enrolled. */
+  available: boolean;
+  /** Touch ID unlock is turned on for this vault. */
+  enabled: boolean;
+}

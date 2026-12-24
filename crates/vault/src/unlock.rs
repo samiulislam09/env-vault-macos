@@ -5,6 +5,7 @@ use localvault_crypto::{
 };
 use localvault_storage::VaultPaths;
 use std::fs;
+use zeroize::Zeroizing;
 
 use crate::header::VaultHeader;
 use crate::manifest::Manifest;
@@ -80,6 +81,26 @@ pub fn unlock_with_recovery(paths: &VaultPaths, recovery_key: &str) -> LvResult<
     Ok(UnlockedVault::new(vek, header, manifest, paths.clone()))
 }
 
+/// Unlock the vault with a vault encryption key obtained elsewhere
+/// (e.g. the OS keychain after biometric authentication).
+///
+/// The key is verified by authenticated decryption of the manifest: a wrong
+/// or stale key fails with an error instead of producing garbage.
+pub fn unlock_with_vek(paths: &VaultPaths, vek: Zeroizing<[u8; 32]>) -> LvResult<UnlockedVault> {
+    if !paths.vault_exists() {
+        return Err(LvError::VaultNotFound);
+    }
+
+    let header_bytes = fs::read(paths.header_file()).map_err(LvError::Io)?;
+    let header = VaultHeader::from_bytes(&header_bytes)?;
+
+    let manifest_bytes = fs::read(paths.manifest_file()).map_err(LvError::Io)?;
+    let manifest = Manifest::decrypt(&manifest_bytes, &vek, &header.vault_id)
+        .map_err(|_| LvError::AuthFailed)?;
+
+    Ok(UnlockedVault::new(vek, header, manifest, paths.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,6 +140,23 @@ mod tests {
 
         // Failed unlock with wrong recovery key
         let err = unlock_with_recovery(&paths, "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-ZABCD-EFGHI-AAAAA");
+        assert!(matches!(err, Err(LvError::AuthFailed)));
+    }
+
+    #[test]
+    fn test_unlock_with_vek() {
+        let dir = tempdir().unwrap();
+        let paths = VaultPaths::new(dir.path().to_path_buf());
+        create_vault(&paths, "master-password-123", Some(KdfParams::test_params())).unwrap();
+
+        // The real key (taken from a password unlock) works.
+        let unlocked = unlock_vault(&paths, "master-password-123").unwrap();
+        let vek = Zeroizing::new(*unlocked.vek);
+        let again = unlock_with_vek(&paths, vek).unwrap();
+        assert_eq!(again.header.vault_id, unlocked.header.vault_id);
+
+        // A wrong key is rejected.
+        let err = unlock_with_vek(&paths, Zeroizing::new([7u8; 32]));
         assert!(matches!(err, Err(LvError::AuthFailed)));
     }
 }

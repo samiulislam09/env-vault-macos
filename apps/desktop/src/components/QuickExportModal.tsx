@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
 import { dotenvValue, shellDoubleQuote } from "../lib/escape";
-import { copyAsyncText } from "../lib/clipboard";
+import { copySecretText } from "../lib/clipboard";
 import { Share2, Copy, Check, Terminal, FileCode, Braces, FileText } from "lucide-react";
 
 interface QuickExportModalProps {
@@ -52,8 +52,7 @@ export const QuickExportModal: React.FC<QuickExportModalProps> = ({ isOpen, onCl
     setCopyError(null);
     setLoading(true);
     try {
-      // Start synchronously inside the click so WebKit allows the clipboard write.
-      await copyAsyncText(generateExportText(activeTab));
+      await copySecretText(await generateExportText(activeTab));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (e: any) {
