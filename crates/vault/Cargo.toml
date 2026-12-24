@@ -14,8 +14,8 @@ serde = { workspace = true }
 rmp-serde = { workspace = true }
 zeroize = { workspace = true }
 uuid = { workspace = true }
+chrono = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -121,12 +121,12 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="bg-[#141416] border border-[#27272a] rounded-xl w-full max-w-lg p-6 shadow-2xl">
+      <div className="bg-surface border border-line-strong rounded-xl w-full max-w-lg p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <ShieldAlert className="w-5 h-5 text-indigo-400" />
             <div>
-              <h3 className="font-semibold text-white text-sm">Security & Secret Health Audit</h3>
+              <h3 className="font-semibold text-fg text-sm">Security & Secret Health Audit</h3>
               <p className="text-xs text-zinc-500">
                 Auditing <span className="text-zinc-300 font-medium">{activeEnv?.name}</span> environment
               </p>
@@ -156,7 +156,7 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
             {findings.length === 0 ? (
               <div className="p-6 bg-emerald-950/20 border border-emerald-900/30 rounded-xl text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-                <h4 className="text-sm font-semibold text-white">All Checks Passed</h4>
+                <h4 className="text-sm font-semibold text-fg">All Checks Passed</h4>
                 <p className="text-xs text-zinc-400 max-w-xs mx-auto">
                   No default secrets, test keys, or plaintext HTTP endpoints were found in this environment.
                 </p>
@@ -174,14 +174,14 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
                   }`}
                 >
                   <div className="flex items-center justify-between font-medium">
-                    <span className="font-mono text-white px-1.5 py-0.5 bg-black/40 rounded">
+                    <span className="font-mono text-fg px-1.5 py-0.5 bg-black/40 rounded">
                       {f.varKey}
                     </span>
                     <span className="text-[10px] font-semibold uppercase tracking-wider">
                       {f.severity} severity
                     </span>
                   </div>
-                  <div className="font-semibold text-white pt-0.5">{f.title}</div>
+                  <div className="font-semibold text-fg pt-0.5">{f.title}</div>
                   <div className="text-[11px] text-zinc-400 leading-relaxed">{f.description}</div>
                 </div>
               ))
@@ -189,11 +189,11 @@ export const SecurityAuditModal: React.FC<SecurityAuditModalProps> = ({ isOpen, 
           </div>
         )}
 
-        <div className="flex items-center justify-end pt-4 mt-2 border-t border-[#1e1e22]">
+        <div className="flex items-center justify-end pt-4 mt-2 border-t border-line">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-medium transition"
+            className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-fg rounded-lg text-xs font-medium transition"
           >
             Done
           </button>

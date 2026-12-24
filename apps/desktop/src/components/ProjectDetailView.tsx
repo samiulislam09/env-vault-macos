@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useVaultStore } from "../stores/vault-store";
 import { api } from "../lib/tauri";
+import { copyVariableValue } from "../lib/clipboard";
 import {
   Plus,
   Eye,
@@ -20,6 +21,7 @@ import {
   Share2,
   ChevronDown,
   ChevronRight,
+  X,
 } from "lucide-react";
 import { EditVariableModal } from "./EditVariableModal";
 import { SecurityAuditModal } from "./SecurityAuditModal";
@@ -47,6 +49,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const activeEnvironmentId = useVaultStore((s) => s.activeEnvironmentId);
   const selectEnvironment = useVaultStore((s) => s.selectEnvironment);
   const refreshEnvironments = useVaultStore((s) => s.refreshEnvironments);
+  const updateEnvironment = useVaultStore((s) => s.updateEnvironment);
   const variables = useVaultStore((s) => s.variables);
   const refreshVariables = useVaultStore((s) => s.refreshVariables);
 
@@ -64,6 +67,49 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [isDuplicateEnvOpen, setIsDuplicateEnvOpen] = useState(false);
   const [isEditEnvOpen, setIsEditEnvOpen] = useState(false);
+
+  // Inline environment rename (double-click a tab, or its pencil)
+  const [renamingEnvId, setRenamingEnvId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renameSaving, setRenameSaving] = useState(false);
+
+  const startRename = (envId: string, currentName: string) => {
+    setRenamingEnvId(envId);
+    setRenameDraft(currentName);
+    setRenameError(null);
+  };
+
+  const cancelRename = () => {
+    setRenamingEnvId(null);
+    setRenameError(null);
+  };
+
+  const commitRename = async () => {
+    if (!renamingEnvId || renameSaving) return;
+    const env = environments.find((e) => e.id === renamingEnvId);
+    const name = renameDraft.trim();
+    if (!env) return cancelRename();
+    if (name === env.name) return cancelRename();
+    if (!name) {
+      setRenameError("Name can't be empty");
+      return;
+    }
+    if (environments.some((e) => e.id !== env.id && e.name.trim().toLowerCase() === name.toLowerCase())) {
+      setRenameError(`"${name}" already exists`);
+      return;
+    }
+    try {
+      setRenameSaving(true);
+      await updateEnvironment(env.id, name, env.is_production);
+      setRenamingEnvId(null);
+      setRenameError(null);
+    } catch (err: any) {
+      setRenameError(err?.message ?? String(err));
+    } finally {
+      setRenameSaving(false);
+    }
+  };
   const [groupByType, setGroupByType] = useState(false);
   const [collapsedTypes, setCollapsedTypes] = useState<Record<string, boolean>>({});
 
@@ -155,14 +201,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     }
   };
 
-  const handleCopyValue = async (varId: string, fallbackValue?: string) => {
+  const handleCopyValue = async (varId: string) => {
     if (!activeEnvironmentId) return;
     try {
-      let textToCopy = revealedValues[varId] || fallbackValue;
-      if (!textToCopy) {
-        textToCopy = await api.revealVariableValue(activeEnvironmentId, varId);
-      }
-      await navigator.clipboard.writeText(textToCopy);
+      // Copied straight from the vault by Rust; the value never enters the UI.
+      await copyVariableValue(activeEnvironmentId, varId);
       setCopiedKey(varId);
       setTimeout(() => setCopiedKey(null), 2000);
     } catch (e) {
@@ -259,7 +302,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         key={v.id}
         className="hover:bg-zinc-800/20 transition group"
       >
-        <td className="py-3 px-4 font-mono font-medium text-white">
+        <td className="py-3 px-4 font-mono font-medium text-fg">
           {v.key}
         </td>
         <td className="py-3 px-4 font-mono text-zinc-300">
@@ -280,7 +323,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <button
               type="button"
               onClick={() => handleToggleReveal(v.id)}
-              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded transition cursor-pointer"
+              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-fg rounded transition cursor-pointer"
               title={isRevealed ? "Hide Value" : "Reveal Value"}
             >
               {isRevealed ? (
@@ -293,7 +336,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <button
               type="button"
               onClick={() => handleCopyValue(v.id)}
-              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded transition cursor-pointer"
+              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-fg rounded transition cursor-pointer"
               title="Copy Value"
             >
               {copiedKey === v.id ? (
@@ -306,7 +349,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <button
               type="button"
               onClick={() => setEditingVar(v)}
-              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded transition cursor-pointer"
+              className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-fg rounded transition cursor-pointer"
               title="Edit Variable"
             >
               <Edit2 className="w-3.5 h-3.5" />
@@ -336,123 +379,240 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-screen overflow-hidden">
-      {/* Project Header */}
-      <div className="h-14 px-6 border-b border-[#1e1e22] flex items-center justify-between shrink-0 bg-[#0d0d0f]">
-        <div className="flex items-center gap-3">
-          <FolderGit2 className="w-5 h-5 text-indigo-400" />
-          <h1 className="font-semibold text-white text-sm">{activeProject.name}</h1>
-          {activeProject.description && (
-            <span className="text-xs text-zinc-500 max-w-sm truncate">
-              — {activeProject.description}
-            </span>
-          )}
-        </div>
+      {/* Project Header
+          Responsive to its own width (container query), not the window:
+          - >= @5xl (1024px): every button shows its label
+          - @3xl-@5xl: secondary actions collapse to icons, primary keep labels
+          - < @3xl: icons only, except the main "Add" action
+          Labels never wrap; the project name truncates instead. */}
+      <div className="@container h-14 px-6 border-b border-line shrink-0 bg-sunken">
+        <div className="h-full flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <FolderGit2 className="w-5 h-5 text-indigo-400 shrink-0" />
+            <h1
+              className="font-semibold text-fg text-sm truncate min-w-0"
+              title={activeProject.name}
+            >
+              {activeProject.name}
+            </h1>
+            {activeProject.description && (
+              <span
+                className="hidden @6xl:block text-xs text-zinc-500 truncate min-w-0 shrink-[1000]"
+                title={activeProject.description}
+              >
+                — {activeProject.description}
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsAuditOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-medium transition"
-            title="Scan secrets for security risks & weak defaults"
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-            <span>Audit</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => setIsAuditOpen(true)}
+              className="h-8 flex items-center gap-1.5 px-2.5 @5xl:px-3 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-medium transition"
+              title="Audit: scan secrets for security risks & weak defaults"
+              aria-label="Audit"
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="hidden @5xl:inline">Audit</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setIsQuickExportOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/20 rounded-lg text-xs font-medium transition"
-            title="Quick copy as Docker -e, Shell export, JSON or .env"
-          >
-            <Share2 className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Quick Copy</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsQuickExportOpen(true)}
+              className="h-8 flex items-center gap-1.5 px-2.5 @5xl:px-3 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/20 rounded-lg text-xs font-medium transition"
+              title="Quick Copy: Docker -e, Shell export, JSON or .env"
+              aria-label="Quick Copy"
+            >
+              <Share2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="hidden @5xl:inline">Quick Copy</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onImport}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-medium transition"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Import</span>
-          </button>
+            <button
+              type="button"
+              onClick={onImport}
+              className="h-8 flex items-center gap-1.5 px-2.5 @5xl:px-3 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-transparent rounded-lg text-xs font-medium transition"
+              title="Import variables from a file"
+              aria-label="Import"
+            >
+              <FileDown className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden @5xl:inline">Import</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onExport}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-medium transition"
-          >
-            <FileUp className="w-3.5 h-3.5" />
-            <span>Export</span>
-          </button>
+            <button
+              type="button"
+              onClick={onExport}
+              className="h-8 flex items-center gap-1.5 px-2.5 @5xl:px-3 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 border border-transparent rounded-lg text-xs font-medium transition"
+              title="Export this environment to a file"
+              aria-label="Export"
+            >
+              <FileUp className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden @5xl:inline">Export</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setAddVarMode("bulk");
-              setFormError(null);
-              setIsAddingVar(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-lg text-xs font-medium transition"
-          >
-            <ClipboardPaste className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Paste .env</span>
-          </button>
+            <div className="w-px h-5 bg-line-strong mx-0.5" aria-hidden="true" />
 
-          <button
-            type="button"
-            onClick={() => {
-              setAddVarMode("single");
-              setFormError(null);
-              setIsAddingVar(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition shadow-md shadow-indigo-600/20"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Single</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAddVarMode("bulk");
+                setFormError(null);
+                setIsAddingVar(true);
+              }}
+              className="h-8 flex items-center gap-1.5 px-2.5 @3xl:px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-lg text-xs font-medium transition"
+              title="Paste a full .env file"
+              aria-label="Paste .env"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="hidden @3xl:inline">Paste .env</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleDeleteCurrentProject}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 rounded-lg text-xs font-medium transition"
-            title="Permanently delete this project"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-            <span>Delete Project</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAddVarMode("single");
+                setFormError(null);
+                setIsAddingVar(true);
+              }}
+              className="h-8 flex items-center gap-1.5 px-3 bg-indigo-600 hover:bg-indigo-500 text-white border border-transparent rounded-lg text-xs font-medium transition shadow-md shadow-indigo-600/20"
+              title="Add a single variable"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="@3xl:hidden">Add</span>
+              <span className="hidden @3xl:inline">Add Single</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDeleteCurrentProject}
+              className="h-8 flex items-center gap-1.5 px-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 rounded-lg text-xs font-medium transition"
+              title="Permanently delete this project"
+              aria-label="Delete Project"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span className="hidden @5xl:inline">Delete Project</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Environment Selector Tabs */}
-      <div className="h-11 px-6 border-b border-[#1e1e22] flex items-center justify-between bg-[#111113] shrink-0">
+      <div className="h-11 px-6 border-b border-line flex items-center justify-between bg-panel shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {environments.map((env) => {
             const isSelected = activeEnvironmentId === env.id;
+            const dot = (
+              <div
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  env.is_production ? "bg-rose-500" : "bg-emerald-400"
+                }`}
+              />
+            );
+
+            if (renamingEnvId === env.id) {
+              return (
+                <div key={env.id} className="shrink-0">
+                  <div
+                    className={`flex items-center gap-2 pl-3 pr-1 py-0.5 rounded-md bg-zinc-800 border ${
+                      renameError ? "border-rose-500/60" : "border-indigo-500/60"
+                    }`}
+                  >
+                    {dot}
+                    <input
+                      autoFocus
+                      value={renameDraft}
+                      maxLength={64}
+                      disabled={renameSaving}
+                      onChange={(e) => {
+                        setRenameDraft(e.target.value);
+                        setRenameError(null);
+                      }}
+                      onFocus={(e) => e.target.select()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitRename();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          cancelRename();
+                        }
+                      }}
+                      onBlur={() => {
+                        // Save on click-away, but keep the field open if it's invalid.
+                        if (!renameError) commitRename();
+                      }}
+                      aria-label="Environment name"
+                      className="bg-transparent text-xs font-medium text-fg outline-none"
+                      style={{ width: `${Math.min(Math.max(renameDraft.length, 4), 32) + 1}ch` }}
+                    />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={commitRename}
+                      disabled={renameSaving}
+                      className="p-0.5 rounded text-emerald-400 hover:bg-zinc-700"
+                      title="Save (Enter)"
+                      aria-label="Save name"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={cancelRename}
+                      className="p-0.5 rounded text-zinc-400 hover:bg-zinc-700"
+                      title="Cancel (Esc)"
+                      aria-label="Cancel rename"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    {renameError && (
+                      <span role="alert" className="pl-1 pr-1.5 text-[11px] text-rose-400 whitespace-nowrap">
+                        {renameError}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
             return (
-              <button
+              <div
                 key={env.id}
-                type="button"
-                onClick={() => selectEnvironment(env.id)}
-                className={`flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium transition shrink-0 ${
+                className={`group flex items-center rounded-md transition shrink-0 ${
                   isSelected
-                    ? "bg-zinc-800 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-white hover:bg-zinc-800/40"
+                    ? "bg-zinc-800 text-fg shadow-sm"
+                    : "text-zinc-400 hover:text-fg hover:bg-zinc-800/40"
                 }`}
               >
-                <div
-                  className={`w-2 h-2 rounded-full ${
-                    env.is_production ? "bg-rose-500" : "bg-emerald-400"
-                  }`}
-                />
-                <span>{env.name}</span>
-                {env.is_production && (
-                  <span className="text-[9px] px-1 bg-rose-500/20 text-rose-300 rounded font-semibold uppercase">
-                    Prod
-                  </span>
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => selectEnvironment(env.id)}
+                  onDoubleClick={() => startRename(env.id, env.name)}
+                  className="flex items-center gap-2 pl-3 pr-1 py-1 text-xs font-medium"
+                  title="Double-click to rename"
+                >
+                  {dot}
+                  <span>{env.name}</span>
+                  {env.is_production && (
+                    <span className="text-[9px] px-1 bg-rose-500/20 text-rose-300 rounded font-semibold uppercase">
+                      Prod
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startRename(env.id, env.name)}
+                  className={`mr-1 p-1 rounded text-zinc-500 hover:text-fg hover:bg-zinc-700/60 transition ${
+                    isSelected ? "opacity-60" : "opacity-0 group-hover:opacity-60"
+                  } hover:opacity-100! focus-visible:opacity-100`}
+                  title={`Rename "${env.name}"`}
+                  aria-label={`Rename ${env.name}`}
+                >
+                  <Edit2 className="w-3 h-3" />
+                </button>
+              </div>
             );
           })}
 
@@ -473,7 +633,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <button
               type="button"
               onClick={() => setIsEditEnvOpen(true)}
-              className="flex items-center gap-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800/60 px-2.5 py-1 rounded-md text-xs transition border border-transparent hover:border-zinc-700 cursor-pointer"
+              className="flex items-center gap-1.5 text-zinc-400 hover:text-fg hover:bg-zinc-800/60 px-2.5 py-1 rounded-md text-xs transition border border-transparent hover:border-zinc-700 cursor-pointer"
               title="Rename or Edit Environment"
             >
               <Edit2 className="w-3.5 h-3.5 text-amber-400" />
@@ -483,7 +643,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setIsDuplicateEnvOpen(true)}
-            className="flex items-center gap-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800/60 px-2.5 py-1 rounded-md text-xs transition border border-transparent hover:border-zinc-700 cursor-pointer"
+            className="flex items-center gap-1.5 text-zinc-400 hover:text-fg hover:bg-zinc-800/60 px-2.5 py-1 rounded-md text-xs transition border border-transparent hover:border-zinc-700 cursor-pointer"
             title="Duplicate / Clone this Environment"
           >
             <Copy className="w-3.5 h-3.5 text-indigo-400" />
@@ -523,7 +683,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search variables (key, type, tag)..."
-              className="w-full bg-[#141416] border border-[#27272a] rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+              className="w-full bg-surface border border-line-strong rounded-lg pl-8 pr-3 py-1.5 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
 
@@ -552,7 +712,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 groupByType
                   ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-zinc-400 hover:text-white bg-zinc-800/60 hover:bg-zinc-800"
+                  : "text-zinc-400 hover:text-fg bg-zinc-800/60 hover:bg-zinc-800"
               }`}
               title="Toggle collapsible items grouped by type"
             >
@@ -561,10 +721,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-[#141416] border border-[#1e1e22] rounded-xl overflow-hidden shadow-sm">
+        <div className="bg-surface border border-line rounded-xl overflow-hidden shadow-sm">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#1e1e22] bg-[#0d0d0f]/60 text-zinc-400 font-medium uppercase tracking-wider text-[10px]">
+              <tr className="border-b border-line bg-sunken/60 text-zinc-400 font-medium uppercase tracking-wider text-[10px]">
                 <th className="py-3 px-4">Key</th>
                 <th className="py-3 px-4">Value</th>
                 <th className="py-3 px-4">Type</th>
@@ -572,7 +732,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1e1e22]">
+            <tbody className="divide-y divide-line">
               {groupByType ? (
                 (["secret", "configuration", "public", "url"] as VarType[]).map((type) => {
                   const items = filteredVariables.filter((v) => v.var_type === type);
@@ -588,9 +748,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             [type]: !prev[type],
                           }))
                         }
-                        className="bg-[#101013] hover:bg-[#16161a] cursor-pointer transition select-none"
+                        className="bg-row hover:bg-raised cursor-pointer transition select-none"
                       >
-                        <td colSpan={5} className="py-2.5 px-4 border-b border-[#1e1e22]">
+                        <td colSpan={5} className="py-2.5 px-4 border-b border-line">
                           <div className="flex items-center gap-2">
                             {isCollapsed ? (
                               <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
@@ -662,9 +822,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {/* Add Variable Modal (Single or Bulk) */}
       {isAddingVar && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-[#141416] border border-[#1e1e22] rounded-xl w-full max-w-lg p-6 shadow-2xl">
+          <div className="bg-surface border border-line rounded-xl w-full max-w-lg p-6 shadow-2xl">
             {/* Mode Switcher Tabs */}
-            <div className="flex items-center gap-4 border-b border-[#27272a] pb-3 mb-4">
+            <div className="flex items-center gap-4 border-b border-line-strong pb-3 mb-4">
               <button
                 type="button"
                 onClick={() => {
@@ -673,7 +833,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 }}
                 className={`text-xs font-semibold pb-1 border-b-2 transition -mb-[13px] ${
                   addVarMode === "single"
-                    ? "border-indigo-500 text-white"
+                    ? "border-indigo-500 text-fg"
                     : "border-transparent text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -687,7 +847,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 }}
                 className={`text-xs font-semibold pb-1 border-b-2 transition -mb-[13px] flex items-center gap-1.5 ${
                   addVarMode === "bulk"
-                    ? "border-indigo-500 text-white"
+                    ? "border-indigo-500 text-fg"
                     : "border-transparent text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -713,7 +873,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     placeholder="DATABASE_URL"
                     value={varKey}
                     onChange={(e) => setVarKey(e.target.value)}
-                    className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                    className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-sm text-fg font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
                   />
                 </div>
 
@@ -725,7 +885,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     placeholder="postgres://user:pass@localhost:5432/db"
                     value={varValue}
                     onChange={(e) => setVarValue(e.target.value)}
-                    className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                    className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-sm text-fg font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
                   />
                 </div>
 
@@ -735,7 +895,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     <select
                       value={varType}
                       onChange={(e) => setVarType(e.target.value as VarType)}
-                      className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 transition"
+                      className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg focus:outline-none focus:border-indigo-500 transition"
                     >
                       <option value="secret">Secret</option>
                       <option value="public">Public</option>
@@ -754,7 +914,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       placeholder="Database connection string"
                       value={varDescription}
                       onChange={(e) => setVarDescription(e.target.value)}
-                      className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                      className="w-full bg-app border border-line-strong rounded-lg px-3 py-2 text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
                     />
                   </div>
                 </div>
@@ -763,7 +923,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddingVar(false)}
-                    className="px-3 py-2 text-zinc-400 hover:text-white text-xs font-medium transition"
+                    className="px-3 py-2 text-zinc-400 hover:text-fg text-xs font-medium transition"
                   >
                     Cancel
                   </button>
@@ -792,14 +952,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     value={bulkContent}
                     onChange={(e) => setBulkContent(e.target.value)}
                     placeholder={`PORT=3000\nDATABASE_URL=postgres://user:secret@localhost:5432/db\nAPI_KEY=sk_live_123456789\nNEXT_PUBLIC_APP_NAME="LocalVault"`}
-                    className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg p-3 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-indigo-500 transition leading-relaxed"
+                    className="w-full bg-app border border-line-strong rounded-lg p-3 text-xs font-mono text-fg placeholder-zinc-600 focus:outline-none focus:border-indigo-500 transition leading-relaxed"
                   />
                   <p className="text-[11px] text-zinc-500 mt-1">
                     Supports multiline variables, double/single quotes, escapes, and comments (#).
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-zinc-400 bg-[#0d0d0f] p-2.5 rounded-lg border border-[#27272a]">
+                <div className="flex items-center justify-between text-xs text-zinc-400 bg-sunken p-2.5 rounded-lg border border-line-strong">
                   <span>If variable already exists:</span>
                   <div className="flex items-center gap-3">
                     <label className="flex items-center gap-1.5 cursor-pointer text-zinc-300">
@@ -831,7 +991,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddingVar(false)}
-                    className="px-3 py-2 text-zinc-400 hover:text-white text-xs font-medium transition"
+                    className="px-3 py-2 text-zinc-400 hover:text-fg text-xs font-medium transition"
                   >
                     Cancel
                   </button>

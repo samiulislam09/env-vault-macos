@@ -14,6 +14,9 @@ pub fn restrict_dir_permissions(path: &Path) -> LvResult<()> {
     }
     #[cfg(not(unix))]
     {
+        // On Windows the vault lives under the per-user %APPDATA% directory,
+        // whose default ACL already restricts access to the owning user (plus
+        // SYSTEM/Administrators). POSIX mode bits have no Windows equivalent.
         let _ = path;
     }
     Ok(())

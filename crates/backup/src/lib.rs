@@ -4,7 +4,7 @@ use localvault_core::{
 use localvault_crypto::{
     decrypt_blob, derive_kek, encrypt_blob, generate_salt, KdfParams,
 };
-use localvault_storage::{atomic_write, VaultPaths};
+use localvault_storage::{atomic_write, recover_if_unlocked, Transaction, VaultPaths};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +23,7 @@ pub struct BackupArchive {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BackupSummary {
     pub file_path: PathBuf,
     pub file_size_bytes: u64,
@@ -30,6 +31,7 @@ pub struct BackupSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BackupVerification {
     pub is_valid: bool,
     pub file_count: usize,
@@ -85,7 +87,29 @@ pub fn create_encrypted_backup(
         files,
     };
 
-    let archive_bytes = rmp_serde::to_vec(&archive)
+    let backup_path = destination.unwrap_or_else(|| {
+        let timestamp_str = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+        paths.backups_dir().join(format!("{}.lvbackup", timestamp_str))
+    });
+
+    write_encrypted_archive(&archive, passphrase, &backup_path, kdf_params)?;
+    let metadata = fs::metadata(&backup_path).map_err(LvError::Io)?;
+
+    Ok(BackupSummary {
+        file_path: backup_path,
+        file_size_bytes: metadata.len(),
+        created_at: archive.created_at,
+    })
+}
+
+/// Serialize, encrypt and atomically write an archive to `backup_path`.
+fn write_encrypted_archive(
+    archive: &BackupArchive,
+    passphrase: &str,
+    backup_path: &Path,
+    kdf_params: Option<KdfParams>,
+) -> LvResult<()> {
+    let archive_bytes = rmp_serde::to_vec_named(archive)
         .map_err(|e| LvError::Serialization(format!("Backup archive serialization failed: {e}")))?;
 
     // Derive backup key from passphrase + salt
@@ -105,20 +129,7 @@ pub fn create_encrypted_backup(
     final_backup_data.extend_from_slice(&params.p_cost.to_le_bytes());
     final_backup_data.extend_from_slice(&encrypted_blob);
 
-    let backup_path = destination.unwrap_or_else(|| {
-        let timestamp_str = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
-        paths.backups_dir().join(format!("{}.lvbackup", timestamp_str))
-    });
-
-    atomic_write(&backup_path, &final_backup_data)?;
-
-    let metadata = fs::metadata(&backup_path).map_err(LvError::Io)?;
-
-    Ok(BackupSummary {
-        file_path: backup_path,
-        file_size_bytes: metadata.len(),
-        created_at: archive.created_at,
-    })
+    atomic_write(backup_path, &final_backup_data)
 }
 
 /// Verify an encrypted backup file with the provided passphrase.
@@ -144,18 +155,41 @@ pub fn restore_encrypted_backup(
     let archive = decrypt_backup_archive(backup_path, passphrase)?;
 
     target_paths.initialize_directories()?;
+    recover_if_unlocked(target_paths)?;
 
+    // Replace the vault exactly, as one crash-safe transaction: write every
+    // file from the backup and delete records that aren't in it.
+    let mut tx = Transaction::new(target_paths);
+    let mut keep = std::collections::HashSet::new();
     let mut restored_count = 0;
     for file in archive.files {
-        let dest = target_paths.vault_dir().join(&file.relative_path);
-        if let Some(parent) = dest.parent() {
-            if !parent.exists() {
-                fs::create_dir_all(parent).map_err(LvError::Io)?;
-            }
+        // Reject absolute paths and `..` components so a crafted archive
+        // can never write outside the vault directory.
+        let rel = Path::new(&file.relative_path);
+        if rel.is_absolute()
+            || rel
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err(LvError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unsafe path in backup archive: {}", file.relative_path),
+            )));
         }
-        atomic_write(&dest, &file.content)?;
+        let dest = target_paths.vault_dir().join(rel);
+        keep.insert(dest.clone());
+        tx.write(dest, file.content);
         restored_count += 1;
     }
+    if target_paths.records_dir().exists() {
+        for entry in fs::read_dir(target_paths.records_dir()).map_err(LvError::Io)? {
+            let path = entry.map_err(LvError::Io)?.path();
+            if path.is_file() && !keep.contains(&path) {
+                tx.delete(path);
+            }
+        }
+    }
+    tx.commit()?;
 
     Ok(restored_count)
 }
@@ -229,5 +263,53 @@ mod tests {
         assert!(restored >= 2);
         assert!(dest_paths.header_file().exists());
         assert!(dest_paths.manifest_file().exists());
+    }
+
+    #[test]
+    fn test_restore_rejects_path_traversal() {
+        let backup_dir = tempdir().unwrap();
+        let backup_file = backup_dir.path().join("evil.lvbackup");
+        let passphrase = "backup-passphrase-xyz";
+        let archive = BackupArchive {
+            version: 1,
+            created_at: now_timestamp(),
+            files: vec![BackupFile {
+                relative_path: "../escaped.txt".to_string(),
+                content: b"pwned".to_vec(),
+            }],
+        };
+        write_encrypted_archive(&archive, passphrase, &backup_file, Some(KdfParams::test_params()))
+            .unwrap();
+
+        let dest_dir = tempdir().unwrap();
+        let dest_paths = VaultPaths::new(dest_dir.path().join("root"));
+        assert!(restore_encrypted_backup(&backup_file, passphrase, &dest_paths).is_err());
+        assert!(!dest_dir.path().join("root").join("escaped.txt").exists());
+    }
+
+    #[test]
+    fn test_restore_replaces_vault_exactly() {
+        let src_dir = tempdir().unwrap();
+        let src_paths = VaultPaths::new(src_dir.path().to_path_buf());
+        create_vault(&src_paths, "vault-password-123", Some(KdfParams::test_params())).unwrap();
+        let backup_dir = tempdir().unwrap();
+        let backup_file = backup_dir.path().join("b.lvbackup");
+        create_encrypted_backup(&src_paths, "pw-backup-1", Some(backup_file.clone()), Some(KdfParams::test_params())).unwrap();
+
+        // Target is a *different* vault with a record the backup doesn't have.
+        let dest_dir = tempdir().unwrap();
+        let dest_paths = VaultPaths::new(dest_dir.path().to_path_buf());
+        create_vault(&dest_paths, "other-password-456", Some(KdfParams::test_params())).unwrap();
+        let stray = dest_paths.records_dir().join("00000000-0000-4000-8000-000000000000.enc");
+        std::fs::write(&stray, b"old vault data").unwrap();
+
+        restore_encrypted_backup(&backup_file, "pw-backup-1", &dest_paths).unwrap();
+
+        assert!(!stray.exists(), "records not in the backup must be removed");
+        assert_eq!(
+            std::fs::read(dest_paths.header_file()).unwrap(),
+            std::fs::read(src_paths.header_file()).unwrap()
+        );
+        assert_eq!(std::fs::read_dir(dest_paths.journal_dir()).unwrap().count(), 0);
     }
 }

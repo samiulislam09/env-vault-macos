@@ -46,6 +46,9 @@ impl EncryptedBlob {
         }
 
         let format_version = bytes[6];
+        if format_version > FORMAT_VERSION {
+            return Err(LvError::NewerVersion(format!("encrypted file format {format_version}")));
+        }
         if format_version != FORMAT_VERSION {
             return Err(LvError::InvalidFormat(format!(
                 "Unsupported format version: {format_version} (expected {FORMAT_VERSION})"

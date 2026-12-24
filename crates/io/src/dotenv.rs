@@ -191,8 +191,20 @@ pub fn format_dotenv(variables: &[Variable]) -> String {
         }
 
         // Format value: quote if contains special chars or newlines
-        let value_str = if var.value.contains('\n') || var.value.contains('"') || var.value.contains(' ') {
-            format!("\"{}\"", var.value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+        // Keep in sync with dotenvValue() in apps/desktop/src/lib/escape.ts.
+        let needs_quotes = var
+            .value
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '#' | '\\'));
+        let value_str = if needs_quotes {
+            format!(
+                "\"{}\"",
+                var.value
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('\r', "\\r")
+                    .replace('\n', "\\n")
+            )
         } else {
             var.value.clone()
         };
@@ -253,5 +265,31 @@ EXPORT_VAR=export VAR=value
         assert_eq!(parsed[0].value, "3000");
         assert_eq!(parsed[1].key, "SECRET");
         assert_eq!(parsed[1].value, "my secret key");
+    }
+
+    #[test]
+    fn test_format_then_parse_roundtrip_special_chars() {
+        let values = [
+            "plain",
+            "has space",
+            "quote\"inside",
+            "back\\slash",
+            "multi\nline\r\nwin",
+            "#starts-with-hash",
+            "'single-quoted-looking'",
+            "",
+        ];
+        let vars: Vec<Variable> = values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                Variable::new(format!("K{i}"), v.to_string(), VarType::Secret, None, vec![])
+            })
+            .collect();
+        let parsed = parse_dotenv(&format_dotenv(&vars)).unwrap();
+        assert_eq!(parsed.len(), values.len());
+        for (entry, expected) in parsed.iter().zip(values.iter()) {
+            assert_eq!(&entry.value, expected, "round-trip failed for key {}", entry.key);
+        }
     }
 }

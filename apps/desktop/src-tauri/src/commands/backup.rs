@@ -34,13 +34,18 @@ pub async fn restore_backup_cmd(
     backup_path: String,
     passphrase: String,
     state: State<'_, VaultState>,
+    app_lock: State<'_, super::app_lock::AppVaultLock>,
 ) -> Result<usize, String> {
     let p = Path::new(&backup_path);
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    app_lock.ensure(&paths)?;
 
     // Lock vault before restore
     let _ = state.lock();
 
     let restored = restore_encrypted_backup(p, &passphrase, &paths).map_err(|e| e.to_string())?;
+
+    // The vault was replaced: any Touch ID key belongs to the old one.
+    crate::commands::biometric::reset_biometric(&paths);
     Ok(restored)
 }

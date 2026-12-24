@@ -55,6 +55,7 @@ export interface EnvironmentRecord {
   icon?: string;
   is_default: boolean;
   is_production: boolean;
+  variable_count: number;
   created_at: number;
   updated_at: number;
 }
@@ -68,6 +69,13 @@ export interface VariableSummary {
   has_value: boolean;
   created_at: number;
   updated_at: number;
+}
+
+/** Plaintext variable, returned only for explicit export/copy actions. */
+export interface RevealedVariable {
+  key: string;
+  value: string;
+  var_type: VarType;
 }
 
 export interface ComparisonEntry {
@@ -93,4 +101,24 @@ export interface ImportPreview {
   total_keys: number;
   new_keys: string[];
   duplicate_keys: string[];
+}
+
+// Backup commands serialize with camelCase (see crates/backup).
+export interface BackupSummary {
+  filePath: string;
+  fileSizeBytes: number;
+  createdAt: number;
+}
+
+export interface BackupVerification {
+  isValid: boolean;
+  fileCount: number;
+  createdAt: number;
+}
+
+export interface BiometricStatus {
+  /** Touch ID hardware present and enrolled. */
+  available: boolean;
+  /** Touch ID unlock is turned on for this vault. */
+  enabled: boolean;
 }

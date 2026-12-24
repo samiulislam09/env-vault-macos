@@ -1,9 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BackupSummary,
+  BiometricStatus,
+  BackupVerification,
   ComparisonResult,
   EnvironmentRecord,
   ImportPreview,
   ProjectRecord,
+  RevealedVariable,
   UnlockResponse,
   VariableSummary,
   VaultCreated,
@@ -23,6 +27,17 @@ export const api = {
       recoveryKey,
     }),
   lockVault: () => invoke<void>("lock_vault_cmd"),
+
+  changeMasterPassword: (currentPassword: string, newPassword: string) =>
+    invoke<{ recoveryKey: string }>("change_master_password_cmd", { currentPassword, newPassword }),
+  regenerateRecoveryKey: (currentPassword: string) =>
+    invoke<{ recoveryKey: string }>("regenerate_recovery_key_cmd", { currentPassword }),
+
+  // Touch ID (macOS)
+  biometricStatus: () => invoke<BiometricStatus>("biometric_status_cmd"),
+  enableBiometricUnlock: () => invoke<void>("enable_biometric_unlock_cmd"),
+  disableBiometricUnlock: () => invoke<void>("disable_biometric_unlock_cmd"),
+  unlockWithBiometric: () => invoke<void>("unlock_with_biometric_cmd"),
 
   // Workspace commands
   listWorkspaces: () => invoke<WorkspaceRecord[]>("list_workspaces_cmd"),
@@ -88,6 +103,15 @@ export const api = {
       varId,
       var_id: varId,
     }),
+  /** Copy text via the OS clipboard (hidden from clipboard history, auto-cleared). */
+  copyText: (text: string, clearAfterSecs?: number) =>
+    invoke<void>("copy_text_cmd", { text, clearAfterSecs }),
+  /** Copy one variable's value without sending it to the webview. */
+  copyVariableValue: (envId: string, varId: string, clearAfterSecs?: number) =>
+    invoke<void>("copy_variable_value_cmd", { envId, varId, clearAfterSecs }),
+  /** Decrypts every value in one environment. Only for explicit export/copy actions. */
+  revealEnvironmentValues: (envId: string) =>
+    invoke<RevealedVariable[]>("reveal_environment_values_cmd", { envId }),
   createVariable: (input: {
     envId: string;
     key: string;
@@ -161,8 +185,9 @@ export const api = {
       defaultFilename,
       default_filename: defaultFilename,
     }),
+  pickBackupFile: () => invoke<string | null>("pick_backup_file_cmd"),
   writeExportedFile: (destPath: string, content: string) =>
-    invoke<void>("write_exported_file_cmd", {
+    invoke<string>("write_exported_file_cmd", {
       destPath,
       dest_path: destPath,
       content,
@@ -170,15 +195,9 @@ export const api = {
 
   // Backups
   createBackup: (passphrase: string, destPath?: string) =>
-    invoke<{ filePath: string; fileSizeBytes: number; createdAt: number }>(
-      "create_backup_cmd",
-      { passphrase, destPath }
-    ),
+    invoke<BackupSummary>("create_backup_cmd", { passphrase, destPath }),
   verifyBackup: (backupPath: string, passphrase: string) =>
-    invoke<{ isValid: boolean; fileCount: number; createdAt: number }>(
-      "verify_backup_cmd",
-      { backupPath, passphrase }
-    ),
+    invoke<BackupVerification>("verify_backup_cmd", { backupPath, passphrase }),
   restoreBackup: (backupPath: string, passphrase: string) =>
     invoke<number>("restore_backup_cmd", { backupPath, passphrase }),
 };

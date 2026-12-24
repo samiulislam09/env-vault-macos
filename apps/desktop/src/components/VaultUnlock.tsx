@@ -1,6 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { api } from "../lib/tauri";
 import { useVaultStore } from "../stores/vault-store";
-import { Lock, KeyRound, ArrowRight, ShieldAlert } from "lucide-react";
+import { KeyRound, ArrowRight, ShieldAlert, Fingerprint } from "lucide-react";
+
+// Auto-prompt Touch ID only once per app launch, not after every (auto-)lock.
+let promptedThisLaunch = false;
 
 export const VaultUnlock: React.FC = () => {
   const [password, setPassword] = useState("");
@@ -11,6 +15,44 @@ export const VaultUnlock: React.FC = () => {
 
   const unlockVault = useVaultStore((s) => s.unlockVault);
   const unlockWithRecovery = useVaultStore((s) => s.unlockWithRecovery);
+  const unlockWithBiometric = useVaultStore((s) => s.unlockWithBiometric);
+  const [touchIdEnabled, setTouchIdEnabled] = useState(false);
+  const [touchIdBusy, setTouchIdBusy] = useState(false);
+  const mounted = useRef(true);
+
+  const handleTouchId = async () => {
+    setError(null);
+    setTouchIdBusy(true);
+    try {
+      await unlockWithBiometric();
+    } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      if (mounted.current && !/cancel/i.test(msg)) setError(msg);
+      // The backend turns Touch ID off if the vault changed; reflect that.
+      api.biometricStatus().then((s) => mounted.current && setTouchIdEnabled(s.enabled)).catch(() => {});
+    } finally {
+      if (mounted.current) setTouchIdBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    mounted.current = true;
+    api
+      .biometricStatus()
+      .then((s) => {
+        if (!mounted.current) return;
+        setTouchIdEnabled(s.enabled);
+        if (s.enabled && !promptedThisLaunch) {
+          promptedThisLaunch = true;
+          handleTouchId();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,14 +74,14 @@ export const VaultUnlock: React.FC = () => {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-6 py-12">
-      <div className="w-full max-w-sm bg-[#141416] border border-[#1e1e22] rounded-xl p-8 shadow-2xl">
+      <div className="w-full max-w-sm bg-surface border border-line rounded-xl p-8 shadow-2xl">
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo.png"
             alt="LocalVault"
             className="w-16 h-16 rounded-2xl mb-4 shadow-xl border border-indigo-500/30 object-contain"
           />
-          <h1 className="text-xl font-bold tracking-tight text-white">LocalVault Locked</h1>
+          <h1 className="text-xl font-bold tracking-tight text-fg">LocalVault Locked</h1>
           <p className="text-xs text-zinc-400 mt-1">
             Enter your credentials to decrypt the vault.
           </p>
@@ -65,7 +107,7 @@ export const VaultUnlock: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg px-3.5 py-2.5 text-sm text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           ) : (
@@ -80,7 +122,7 @@ export const VaultUnlock: React.FC = () => {
                 value={recoveryKey}
                 onChange={(e) => setRecoveryKey(e.target.value)}
                 placeholder="ABCDE-FGHIJ-KLMNO-..."
-                className="w-full bg-[#0a0a0b] border border-[#27272a] rounded-lg p-3 font-mono text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
+                className="w-full bg-app border border-line-strong rounded-lg p-3 font-mono text-xs text-fg placeholder-zinc-500 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           )}
@@ -94,6 +136,18 @@ export const VaultUnlock: React.FC = () => {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        {touchIdEnabled && !useRecovery && (
+          <button
+            type="button"
+            onClick={handleTouchId}
+            disabled={touchIdBusy}
+            className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-fg text-sm font-medium rounded-lg border border-zinc-700 transition"
+          >
+            <Fingerprint className="w-4 h-4 text-indigo-400" />
+            <span>{touchIdBusy ? "Waiting for Touch ID..." : "Unlock with Touch ID"}</span>
+          </button>
+        )}
 
         <div className="mt-5 text-center">
           <button

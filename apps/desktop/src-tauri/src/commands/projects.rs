@@ -1,9 +1,10 @@
 use localvault_core::{LvError, ProjectId, RecordId, WorkspaceId};
 use localvault_projects::{ProjectRecord, WorkspaceRecord};
-use localvault_storage::atomic_write;
 use localvault_vault::{ProjectEntry, VaultState, WorkspaceEntry};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::State;
+
+use super::tx::transact;
 
 #[tauri::command]
 pub async fn list_workspaces_cmd(
@@ -27,23 +28,21 @@ pub async fn create_workspace_cmd(
     state: State<'_, VaultState>,
 ) -> Result<WorkspaceRecord, String> {
     state.with_unlocked_mut(|vault| {
-        let ws_id = WorkspaceId::new();
-        let record_id = RecordId::new();
-        let record = WorkspaceRecord::new(ws_id, name, description);
+        transact(vault, |vault, manifest, tx| {
+            let ws_id = WorkspaceId::new();
+            let record_id = RecordId::new();
+            let record = WorkspaceRecord::new(ws_id, name, description);
 
-        record.save(&record_id, &vault.vek, &vault.paths)?;
+            record.save_in(tx, &record_id, &vault.vek, &vault.paths)?;
 
-        vault.manifest.workspaces.push(WorkspaceEntry {
-            id: ws_id,
-            record_id,
-            version: 1,
-        });
+            manifest.workspaces.push(WorkspaceEntry {
+                id: ws_id,
+                record_id,
+                version: 1,
+            });
 
-        // Save updated manifest
-        let manifest_bytes = vault.manifest.encrypt(&vault.vek)?;
-        atomic_write(&vault.paths.manifest_file(), &manifest_bytes)?;
-
-        Ok(record)
+            Ok(record)
+        })
     }).map_err(|e| e.to_string())
 }
 
@@ -86,58 +85,56 @@ pub async fn create_project_cmd(
     state: State<'_, VaultState>,
 ) -> Result<ProjectRecord, String> {
     state.with_unlocked_mut(|vault| {
-        // Resolve or create default workspace if none specified
-        let ws_id = match input.workspace_id {
-            Some(id_str) => WorkspaceId::parse(&id_str)
-                .map_err(|_| LvError::WorkspaceNotFound(id_str))?,
-            None => {
-                if let Some(first_ws) = vault.manifest.workspaces.first() {
-                    first_ws.id
-                } else {
-                    // Create default "Personal" workspace
-                    let default_ws_id = WorkspaceId::new();
-                    let ws_rec_id = RecordId::new();
-                    let ws_record = WorkspaceRecord::new(
-                        default_ws_id,
-                        "Personal".to_string(),
-                        Some("Default personal workspace".to_string()),
-                    );
-                    ws_record.save(&ws_rec_id, &vault.vek, &vault.paths)?;
-                    vault.manifest.workspaces.push(WorkspaceEntry {
-                        id: default_ws_id,
-                        record_id: ws_rec_id,
-                        version: 1,
-                    });
-                    default_ws_id
+        transact(vault, |vault, manifest, tx| {
+            // Resolve or create default workspace if none specified
+            let ws_id = match input.workspace_id {
+                Some(id_str) => WorkspaceId::parse(&id_str)
+                    .map_err(|_| LvError::WorkspaceNotFound(id_str))?,
+                None => {
+                    if let Some(first_ws) = manifest.workspaces.first() {
+                        first_ws.id
+                    } else {
+                        // Create default "Personal" workspace
+                        let default_ws_id = WorkspaceId::new();
+                        let ws_rec_id = RecordId::new();
+                        let ws_record = WorkspaceRecord::new(
+                            default_ws_id,
+                            "Personal".to_string(),
+                            Some("Default personal workspace".to_string()),
+                        );
+                        ws_record.save_in(tx, &ws_rec_id, &vault.vek, &vault.paths)?;
+                        manifest.workspaces.push(WorkspaceEntry {
+                            id: default_ws_id,
+                            record_id: ws_rec_id,
+                            version: 1,
+                        });
+                        default_ws_id
+                    }
                 }
-            }
-        };
+            };
 
-        let proj_id = ProjectId::new();
-        let record_id = RecordId::new();
-        let project = ProjectRecord::new(
-            proj_id,
-            ws_id,
-            input.name,
-            input.description,
-            input.icon,
-            input.root_directory,
-        );
+            let proj_id = ProjectId::new();
+            let record_id = RecordId::new();
+            let project = ProjectRecord::new(
+                proj_id,
+                ws_id,
+                input.name,
+                input.description,
+                input.icon,
+                input.root_directory,
+            );
 
-        project.save(&record_id, &vault.vek, &vault.paths)?;
+            project.save_in(tx, &record_id, &vault.vek, &vault.paths)?;
 
-        vault.manifest.projects.push(ProjectEntry {
-            id: proj_id,
-            workspace_id: ws_id,
-            record_id,
-            version: 1,
-        });
+            manifest.projects.push(ProjectEntry {
+                id: proj_id,
+                workspace_id: ws_id,
+                record_id,
+                version: 1,
+            });
 
-        // Save updated manifest
-        let manifest_bytes = vault.manifest.encrypt(&vault.vek)?;
-        atomic_write(&vault.paths.manifest_file(), &manifest_bytes)?;
-
-        Ok(project)
+            Ok(project)
+        })
     }).map_err(|e| e.to_string())
 }
 
@@ -149,49 +146,45 @@ pub async fn delete_project_cmd(
     let pid = ProjectId::parse(&project_id).map_err(|e| e.to_string())?;
 
     state.with_unlocked_mut(|vault| {
-        let entry_idx = vault
-            .manifest
-            .projects
-            .iter()
-            .position(|p| p.id == pid)
-            .ok_or_else(|| LvError::ProjectNotFound(project_id.clone()))?;
+        transact(vault, |vault, manifest, tx| {
+            let entry_idx = manifest
+                .projects
+                .iter()
+                .position(|p| p.id == pid)
+                .ok_or_else(|| LvError::ProjectNotFound(project_id.clone()))?;
 
-        let entry = vault.manifest.projects.remove(entry_idx);
-        let proj_record_path = vault.paths.record_file(&entry.record_id);
-        let _ = std::fs::remove_file(proj_record_path);
+            let entry = manifest.projects.remove(entry_idx);
+            let proj_record_path = vault.paths.record_file(&entry.record_id);
+            tx.delete(proj_record_path);
 
-        // Remove associated environments and their record files
-        let env_entries_to_remove: Vec<_> = vault
-            .manifest
-            .environments
-            .iter()
-            .filter(|e| e.project_id == pid)
-            .cloned()
-            .collect();
+            // Remove associated environments and their record files
+            let env_entries_to_remove: Vec<_> = manifest
+                .environments
+                .iter()
+                .filter(|e| e.project_id == pid)
+                .cloned()
+                .collect();
 
-        for e in env_entries_to_remove {
-            let env_record_path = vault.paths.record_file(&e.record_id);
-            let _ = std::fs::remove_file(env_record_path);
-        }
+            for e in env_entries_to_remove {
+                let env_record_path = vault.paths.record_file(&e.record_id);
+                tx.delete(env_record_path);
+            }
 
-        vault.manifest.environments.retain(|e| e.project_id != pid);
+            manifest.environments.retain(|e| e.project_id != pid);
 
-        // Remove from workspace record
-        for ws_entry in &vault.manifest.workspaces {
-            if ws_entry.id == entry.workspace_id {
-                if let Ok(mut ws_rec) =
-                    WorkspaceRecord::load(&ws_entry.record_id, &vault.vek, &vault.paths)
-                {
-                    ws_rec.project_ids.retain(|id| *id != pid);
-                    let _ = ws_rec.save(&ws_entry.record_id, &vault.vek, &vault.paths);
+            // Remove from workspace record
+            for ws_entry in &manifest.workspaces {
+                if ws_entry.id == entry.workspace_id {
+                    if let Ok(mut ws_rec) =
+                        WorkspaceRecord::load(&ws_entry.record_id, &vault.vek, &vault.paths)
+                    {
+                        ws_rec.project_ids.retain(|id| *id != pid);
+                        ws_rec.save_in(tx, &ws_entry.record_id, &vault.vek, &vault.paths)?;
+                    }
                 }
             }
-        }
 
-        // Save updated manifest
-        let manifest_bytes = vault.manifest.encrypt(&vault.vek)?;
-        atomic_write(&vault.paths.manifest_file(), &manifest_bytes)?;
-
-        Ok(())
+            Ok(())
+        })
     }).map_err(|e| e.to_string())
 }
