@@ -39,7 +39,7 @@ impl WorkspaceRecord {
 
     /// Encrypt this record into the on-disk blob format.
     pub fn encrypt(&self, record_id: &RecordId, vek: &[u8; 32]) -> LvResult<Vec<u8>> {
-        let plaintext = rmp_serde::to_vec(self)
+        let plaintext = rmp_serde::to_vec_named(self)
             .map_err(|e| LvError::Serialization(format!("Workspace serialization failed: {e}")))?;
 
         let aad = Self::aad(record_id);

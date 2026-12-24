@@ -82,6 +82,9 @@ pub enum LvError {
     #[error("{0}")]
     Validation(String),
 
+    #[error("This vault was saved by a newer version of LocalVault ({0}). Please update the app to open it.")]
+    NewerVersion(String),
+
     #[error("Invalid variable key: {0}")]
     InvalidVariableKey(String),
 

@@ -96,7 +96,7 @@ impl VaultHeader {
 
     /// Serialize header to bytes using MessagePack.
     pub fn to_bytes(&self) -> LvResult<Vec<u8>> {
-        rmp_serde::to_vec(self)
+        rmp_serde::to_vec_named(self)
             .map_err(|e| LvError::Serialization(format!("Failed to serialize vault header: {e}")))
     }
 
@@ -112,6 +112,12 @@ impl VaultHeader {
             ));
         }
 
+        if header.format_version > FORMAT_VERSION {
+            return Err(LvError::NewerVersion(format!(
+                "vault header format {}",
+                header.format_version
+            )));
+        }
         if header.format_version != FORMAT_VERSION {
             return Err(LvError::InvalidFormat(format!(
                 "Unsupported vault header version: {}",
@@ -120,5 +126,33 @@ impl VaultHeader {
         }
 
         Ok(header)
+    }
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::*;
+
+    fn sample() -> VaultHeader {
+        VaultHeader::new(
+            VaultId::new(), &KdfParams::test_params(), [1; 32], [2; 24], vec![3; 48],
+            [4; 32], &KdfParams::test_params(), [5; 24], vec![6; 48], [7; 24], vec![8; 48],
+        )
+    }
+
+    #[test]
+    fn reads_legacy_positional_and_new_named_headers() {
+        let h = sample();
+        let legacy = rmp_serde::to_vec(&h).unwrap();
+        assert_eq!(VaultHeader::from_bytes(&legacy).unwrap().vault_id, h.vault_id);
+        assert_eq!(VaultHeader::from_bytes(&h.to_bytes().unwrap()).unwrap().vault_id, h.vault_id);
+    }
+
+    #[test]
+    fn newer_header_format_gives_update_message() {
+        let mut h = sample();
+        h.format_version = FORMAT_VERSION + 1;
+        let bytes = rmp_serde::to_vec_named(&h).unwrap();
+        assert!(matches!(VaultHeader::from_bytes(&bytes), Err(LvError::NewerVersion(_))));
     }
 }

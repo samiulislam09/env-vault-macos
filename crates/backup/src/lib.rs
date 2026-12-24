@@ -109,7 +109,7 @@ fn write_encrypted_archive(
     backup_path: &Path,
     kdf_params: Option<KdfParams>,
 ) -> LvResult<()> {
-    let archive_bytes = rmp_serde::to_vec(archive)
+    let archive_bytes = rmp_serde::to_vec_named(archive)
         .map_err(|e| LvError::Serialization(format!("Backup archive serialization failed: {e}")))?;
 
     // Derive backup key from passphrase + salt

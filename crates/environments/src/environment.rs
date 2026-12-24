@@ -56,7 +56,7 @@ impl EnvironmentRecord {
 
     /// Encrypt this record into the on-disk blob format.
     pub fn encrypt(&self, record_id: &RecordId, vek: &[u8; 32]) -> LvResult<Vec<u8>> {
-        let plaintext = rmp_serde::to_vec(self)
+        let plaintext = rmp_serde::to_vec_named(self)
             .map_err(|e| LvError::Serialization(format!("Environment serialization failed: {e}")))?;
 
         let aad = Self::aad(record_id);
@@ -114,5 +114,45 @@ impl EnvironmentRecord {
             created_at: now,
             updated_at: now,
         }
+    }
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::*;
+    use localvault_core::VarType;
+    use tempfile::tempdir;
+
+    /// Vaults written before the switch to named (map) encoding stored
+    /// records as positional arrays. They must still load.
+    #[test]
+    fn loads_records_written_with_legacy_positional_encoding() {
+        let dir = tempdir().unwrap();
+        let paths = VaultPaths::new(dir.path().to_path_buf());
+        paths.initialize_directories().unwrap();
+        let vek = [9u8; 32];
+        let record_id = RecordId::new();
+
+        let mut env = EnvironmentRecord::new(
+            EnvId::new(), ProjectId::new(), "Production".into(), None, None, true, true,
+        );
+        env.variables.push(Variable::new(
+            "DATABASE_URL".into(), "postgres://x".into(), VarType::Url, Some("db".into()), vec!["t".into()],
+        ));
+
+        // Legacy writer: positional arrays.
+        let legacy = rmp_serde::to_vec(&env).unwrap();
+        let blob = encrypt_blob(&vek, RecordType::Record, &legacy, &EnvironmentRecord::aad(&record_id)).unwrap();
+        std::fs::write(paths.record_file(&record_id), blob).unwrap();
+
+        let loaded = EnvironmentRecord::load(&record_id, &vek, &paths).unwrap();
+        assert_eq!(loaded.name, "Production");
+        assert_eq!(loaded.variables[0].key, "DATABASE_URL");
+        assert_eq!(loaded.variables[0].value, "postgres://x");
+
+        // Re-saving uses the new named encoding and still round-trips.
+        loaded.save(&record_id, &vek, &paths).unwrap();
+        let again = EnvironmentRecord::load(&record_id, &vek, &paths).unwrap();
+        assert_eq!(again.variables[0].description.as_deref(), Some("db"));
     }
 }

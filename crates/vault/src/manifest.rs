@@ -66,7 +66,7 @@ impl Manifest {
 
     /// Encrypt manifest into a binary blob using the VEK.
     pub fn encrypt(&self, vek: &[u8; 32]) -> LvResult<Vec<u8>> {
-        let plaintext = rmp_serde::to_vec(self)
+        let plaintext = rmp_serde::to_vec_named(self)
             .map_err(|e| LvError::Serialization(format!("Manifest serialization failed: {e}")))?;
 
         let aad = Self::aad(&self.vault_id);
@@ -80,5 +80,22 @@ impl Manifest {
 
         rmp_serde::from_slice(&plaintext)
             .map_err(|e| LvError::Deserialization(format!("Manifest deserialization failed: {e}")))
+    }
+}
+
+#[cfg(test)]
+mod compat_tests {
+    use super::*;
+    use localvault_crypto::encrypt_blob;
+
+    #[test]
+    fn decrypts_manifest_written_with_legacy_positional_encoding() {
+        let vek = [3u8; 32];
+        let m = Manifest::new(VaultId::new());
+        let legacy = rmp_serde::to_vec(&m).unwrap();
+        let blob = encrypt_blob(&vek, RecordType::Manifest, &legacy, &Manifest::aad(&m.vault_id)).unwrap();
+        let back = Manifest::decrypt(&blob, &vek, &m.vault_id).unwrap();
+        assert_eq!(back.vault_id, m.vault_id);
+        assert_eq!(back.version, m.version);
     }
 }

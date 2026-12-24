@@ -48,6 +48,7 @@ pub fn unlock_vault(paths: &VaultPaths, password: &str) -> LvResult<UnlockedVaul
     let manifest_bytes = fs::read(paths.manifest_file()).map_err(LvError::Io)?;
     let manifest = Manifest::decrypt(&manifest_bytes, &vek, &header.vault_id)?;
 
+    crate::migrate::check_schema_supported(&manifest)?;
     Ok(UnlockedVault::new(vek, header, manifest, paths.clone()))
 }
 
@@ -80,6 +81,7 @@ pub fn unlock_with_recovery(paths: &VaultPaths, recovery_key: &str) -> LvResult<
     let manifest_bytes = fs::read(paths.manifest_file()).map_err(LvError::Io)?;
     let manifest = Manifest::decrypt(&manifest_bytes, &vek, &header.vault_id)?;
 
+    crate::migrate::check_schema_supported(&manifest)?;
     Ok(UnlockedVault::new(vek, header, manifest, paths.clone()))
 }
 
@@ -101,6 +103,7 @@ pub fn unlock_with_vek(paths: &VaultPaths, vek: Zeroizing<[u8; 32]>) -> LvResult
     let manifest = Manifest::decrypt(&manifest_bytes, &vek, &header.vault_id)
         .map_err(|_| LvError::AuthFailed)?;
 
+    crate::migrate::check_schema_supported(&manifest)?;
     Ok(UnlockedVault::new(vek, header, manifest, paths.clone()))
 }
 

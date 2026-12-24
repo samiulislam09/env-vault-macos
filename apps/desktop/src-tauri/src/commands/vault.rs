@@ -68,7 +68,8 @@ pub async fn unlock_vault_cmd(
 ) -> Result<UnlockResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
     app_lock.ensure(&paths)?;
-    let unlocked = unlock_vault(&paths, &password).map_err(|e| e.to_string())?;
+    let mut unlocked = unlock_vault(&paths, &password).map_err(|e| e.to_string())?;
+    localvault_vault::migrate_if_needed(&mut unlocked).map_err(|e| e.to_string())?;
 
     let resp = UnlockResponse {
         vault_id: unlocked.header.vault_id.to_string_repr(),
@@ -89,7 +90,8 @@ pub async fn unlock_with_recovery_cmd(
 ) -> Result<UnlockResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
     app_lock.ensure(&paths)?;
-    let unlocked = unlock_with_recovery(&paths, &recovery_key).map_err(|e| e.to_string())?;
+    let mut unlocked = unlock_with_recovery(&paths, &recovery_key).map_err(|e| e.to_string())?;
+    localvault_vault::migrate_if_needed(&mut unlocked).map_err(|e| e.to_string())?;
 
     let resp = UnlockResponse {
         vault_id: unlocked.header.vault_id.to_string_repr(),

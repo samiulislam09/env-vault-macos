@@ -2509,6 +2509,7 @@ dependencies = [
 name = "localvault-vault"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "localvault-core",
  "localvault-crypto",
  "localvault-storage",

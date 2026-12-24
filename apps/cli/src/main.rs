@@ -95,7 +95,21 @@ fn open_vault(paths: &VaultPaths) -> LvResult<UnlockedVault> {
         fail("Vault not found. Run 'localvault init' first.");
     }
     let password = prompt_password("Enter master password")?;
-    unlock_vault(paths, &password)
+    let mut vault = unlock_vault(paths, &password)?;
+    if localvault_vault::needs_migration(&vault) {
+        // Upgrading writes to the vault, so it needs the lock.
+        match localvault_storage::VaultLock::try_acquire(paths)? {
+            Some(_lock) => {
+                if let Some(from) = localvault_vault::migrate_if_needed(&mut vault)? {
+                    eprintln!("Upgraded vault from schema v{from} (snapshot saved in backups/).");
+                }
+            }
+            None => fail(
+                "This vault needs a one-time upgrade, but LocalVault is open. Close the app and try again.",
+            ),
+        }
+    }
+    Ok(vault)
 }
 
 fn matches(name: &str, id: &str, query: &str) -> bool {

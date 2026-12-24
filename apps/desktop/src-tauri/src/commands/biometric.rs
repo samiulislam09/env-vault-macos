@@ -129,13 +129,19 @@ pub async fn unlock_with_biometric_cmd(
     let unlocked = tokio::task::spawn_blocking(move || -> Result<_, String> {
         platform::authenticate("unlock LocalVault")?;
         let vek = platform::load_key(&vault_id)?;
-        localvault_vault::unlock_with_vek(&paths, vek).map_err(|_| {
+        let unlocked = localvault_vault::unlock_with_vek(&paths, vek).map_err(|e| {
+            if matches!(e, localvault_core::LvError::NewerVersion(_)) {
+                return e.to_string();
+            }
             // Stored key no longer matches (vault restored or replaced).
             reset_biometric(&paths);
             "The vault changed since Touch ID was set up, so Touch ID unlock was turned off. \
              Unlock with your master password and turn it on again in Settings."
                 .to_string()
-        })
+        })?;
+        let mut unlocked = unlocked;
+        localvault_vault::migrate_if_needed(&mut unlocked).map_err(|e| e.to_string())?;
+        Ok(unlocked)
     })
     .await
     .map_err(|e| e.to_string())??;
