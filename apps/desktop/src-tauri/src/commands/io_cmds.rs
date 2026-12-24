@@ -115,14 +115,26 @@ pub async fn execute_import_cmd(
     }).map_err(|e| e.to_string())
 }
 
-fn resolve_filesystem_path(raw: &str) -> std::path::PathBuf {
-    if raw.starts_with("~/") {
-        if let Ok(home) = std::env::var("HOME") {
-            return std::path::PathBuf::from(format!("{}{}", home, &raw[1..]));
+/// The current user's home directory (`HOME` on Unix, `USERPROFILE` on Windows).
+pub(crate) fn home_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|h| !h.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
+fn downloads_dir() -> Option<std::path::PathBuf> {
+    home_dir().map(|h| h.join("Downloads")).filter(|d| d.exists())
+}
+
+pub(crate) fn resolve_filesystem_path(raw: &str) -> std::path::PathBuf {
+    if raw == "~" {
+        if let Some(home) = home_dir() {
+            return home;
         }
-    } else if raw == "~" {
-        if let Ok(home) = std::env::var("HOME") {
-            return std::path::PathBuf::from(home);
+    } else if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+        if let Some(home) = home_dir() {
+            return home.join(rest);
         }
     }
     std::path::PathBuf::from(raw)
@@ -130,11 +142,8 @@ fn resolve_filesystem_path(raw: &str) -> std::path::PathBuf {
 
 #[tauri::command]
 pub async fn get_downloads_dir_cmd() -> Result<String, String> {
-    if let Ok(home) = std::env::var("HOME") {
-        let downloads = std::path::PathBuf::from(home).join("Downloads");
-        if downloads.exists() {
-            return Ok(downloads.to_string_lossy().to_string());
-        }
+    if let Some(downloads) = downloads_dir() {
+        return Ok(downloads.to_string_lossy().to_string());
     }
     Ok(std::env::current_dir().unwrap_or_default().to_string_lossy().to_string())
 }
@@ -149,7 +158,7 @@ pub async fn pick_export_path_cmd(
 
         let initial_dir = match default_dir {
             Some(d) if !d.is_empty() => Some(resolve_filesystem_path(&d)),
-            _ => std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join("Downloads")),
+            _ => downloads_dir(),
         };
 
         if let Some(ref dir) = initial_dir {
@@ -170,18 +179,75 @@ pub async fn pick_export_path_cmd(
 }
 
 #[tauri::command]
+pub async fn pick_backup_file_cmd() -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new().add_filter("LocalVault backup", &["lvbackup"]);
+        if let Some(dir) = downloads_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        Ok(dialog.pick_file().map(|p| p.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Write a plaintext export file, readable only by the current user on Unix.
+fn write_plaintext_export(path: &std::path::Path, content: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+
+    let describe = |e: std::io::Error| -> String {
+        let hint = match e.kind() {
+            std::io::ErrorKind::PermissionDenied => {
+                if cfg!(target_os = "macos") {
+                    " macOS blocked access to this folder. Allow LocalVault under System Settings → Privacy & Security → Files and Folders, or pick another folder."
+                } else {
+                    " You don't have permission to write there. Pick another folder."
+                }
+            }
+            std::io::ErrorKind::NotFound => " The folder doesn't exist.",
+            _ => "",
+        };
+        format!("Could not write {}: {e}.{hint}", path.display())
+    };
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(describe)?;
+        }
+    }
+
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(path).map_err(describe)?;
+    #[cfg(unix)]
+    {
+        // `mode` only applies to newly created files; tighten existing ones too.
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(fs::Permissions::from_mode(0o600)).map_err(describe)?;
+    }
+    file.write_all(content).map_err(describe)?;
+    file.sync_all().map_err(describe)?;
+    Ok(())
+}
+
+/// Returns the absolute path that was written.
+#[tauri::command]
 pub async fn write_exported_file_cmd(
     dest_path: String,
     content: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let resolved = resolve_filesystem_path(&dest_path);
-    if let Some(parent) = resolved.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(LvError::Io).map_err(|e| e.to_string())?;
-        }
-    }
-    fs::write(&resolved, content).map_err(LvError::Io).map_err(|e| e.to_string())?;
-    Ok(())
+    tokio::task::spawn_blocking(move || {
+        write_plaintext_export(&resolved, content.as_bytes())?;
+        Ok(resolved.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -199,13 +265,7 @@ pub async fn export_environment_cmd(
     let eid = EnvId::parse(&env_id).map_err(|e| e.to_string())?;
     let resolved = resolve_filesystem_path(&dest_path);
 
-    if let Some(parent) = resolved.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(LvError::Io).map_err(|e| e.to_string())?;
-        }
-    }
-
-    state.with_unlocked(|vault| {
+    let content = state.with_unlocked(|vault| {
         let entry = vault
             .manifest
             .environments
@@ -215,14 +275,13 @@ pub async fn export_environment_cmd(
 
         let env = EnvironmentRecord::load(&entry.record_id, &vault.vek, &vault.paths)?;
 
-        let content = match format {
+        Ok(match format {
             ExportFormat::DotEnv => format_dotenv(&env.variables),
             ExportFormat::Json => format_json_vars(&env.variables)?,
-        };
+        })
+    }).map_err(|e| e.to_string())?;
 
-        fs::write(&resolved, content).map_err(LvError::Io)?;
-        Ok(())
-    }).map_err(|e| e.to_string())
+    write_plaintext_export(&resolved, content.as_bytes())
 }
 
 #[cfg(test)]
@@ -243,3 +302,31 @@ mod tests {
 }
 
 
+
+#[cfg(all(test, unix))]
+mod export_file_tests {
+    use super::write_plaintext_export;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn export_file_is_owner_only_even_when_overwriting() {
+        let dir = std::env::temp_dir().join(format!("lv-export-test-{}", std::process::id()));
+        let path = dir.join("nested").join("out.env");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        write_plaintext_export(&path, b"A=1\n").unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "A=1\n");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn export_error_names_the_path() {
+        let err = write_plaintext_export(std::path::Path::new("/dev/null/x/out.env"), b"x").unwrap_err();
+        assert!(err.contains("/dev/null/x/out.env"), "{err}");
+    }
+}

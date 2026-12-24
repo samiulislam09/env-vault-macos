@@ -42,7 +42,6 @@ argon2 = "0.5"
 chacha20poly1305 = "0.10"
 rand = "0.9"
 zeroize = { version = "1", features = ["derive"] }
-secrecy = "0.10"
 
 # IDs & data
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -58,7 +57,6 @@ tokio = { version = "1", features = ["full"] }
 clap = { version = "4", features = ["derive"] }
 
 # Filesystem
-fs2 = "0.4"
 tempfile = "3"
 
 # Time
@@ -68,10 +66,6 @@ chrono = { version = "0.4", features = ["serde"] }
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-clipboard-manager = "2"
-tauri-plugin-process = "2"
-tauri-plugin-os = "2"
 
 [profile.release]
 codegen-units = 1

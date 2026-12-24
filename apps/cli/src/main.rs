@@ -1,14 +1,16 @@
 use clap::{Parser, Subcommand};
 use localvault_core::{LvError, LvResult};
+use localvault_environments::EnvironmentRecord;
+use localvault_io::{format_dotenv, format_json_vars};
+use localvault_projects::ProjectRecord;
 use localvault_storage::VaultPaths;
-use localvault_vault::{create_vault, unlock_vault};
-use std::io::{self, Write};
-use std::process::{Command, ExitStatus};
+use localvault_vault::{create_vault, unlock_vault, UnlockedVault};
+use std::io::{self, IsTerminal, Write};
+use std::process::Command;
 
 #[derive(Parser)]
 #[command(name = "localvault")]
-#[command(author = "SeloraX")]
-#[command(version = "0.1.0")]
+#[command(author, version)]
 #[command(about = "Local-first, encrypted secrets & environment manager", long_about = None)]
 struct Cli {
     #[arg(short, long, help = "Custom vault directory path")]
@@ -26,37 +28,127 @@ enum Commands {
     #[command(about = "Check current vault status")]
     Status,
 
+    #[command(about = "List projects and their environments")]
+    List {
+        #[arg(short, long, help = "Only show this project (name or ID)")]
+        project: Option<String>,
+    },
+
+    #[command(about = "Print a single variable's value")]
+    Get {
+        #[arg(help = "Variable key, e.g. DATABASE_URL")]
+        key: String,
+
+        #[arg(short, long, help = "Project name or ID")]
+        project: String,
+
+        #[arg(short, long, help = "Environment name or ID")]
+        env: String,
+    },
+
     #[command(about = "Execute a command with decrypted environment variables injected into child process")]
     Run {
         #[arg(short, long, help = "Project name or ID")]
         project: String,
 
-        #[arg(short, long, help = "Environment name (e.g. development, staging, production)")]
+        #[arg(short, long, help = "Environment name or ID (e.g. development, staging, production)")]
         env: String,
 
         #[arg(last = true, required = true, help = "Command and arguments to execute")]
         command: Vec<String>,
     },
 
-    #[command(about = "Export variables from an environment")]
+    #[command(about = "Export an environment's variables to stdout (plaintext!)")]
     Export {
-        #[arg(short, long)]
+        #[arg(short, long, help = "Project name or ID")]
         project: String,
 
-        #[arg(short, long)]
+        #[arg(short, long, help = "Environment name or ID")]
         env: String,
 
-        #[arg(short, long, default_value = "dotenv")]
+        #[arg(short, long, default_value = "dotenv", value_parser = ["dotenv", "json"])]
         format: String,
     },
 }
 
+/// Read a password without echoing it when attached to a terminal.
+/// Falls back to a plain line read when stdin is piped (scripts / CI).
 fn prompt_password(prompt: &str) -> LvResult<String> {
-    print!("{prompt}: ");
-    io::stdout().flush().map_err(LvError::Io)?;
-    let mut input = String::new();
-    io::stdin().read_line(&mut input).map_err(LvError::Io)?;
-    Ok(input.trim().to_string())
+    if io::stdin().is_terminal() {
+        rpassword::prompt_password(format!("{prompt}: ")).map_err(LvError::Io)
+    } else {
+        eprint!("{prompt}: ");
+        io::stderr().flush().map_err(LvError::Io)?;
+        let mut input = String::new();
+        io::stdin().read_line(&mut input).map_err(LvError::Io)?;
+        Ok(input.trim_end_matches(['\r', '\n']).to_string())
+    }
+}
+
+fn fail(msg: impl AsRef<str>) -> ! {
+    eprintln!("Error: {}", msg.as_ref());
+    std::process::exit(1);
+}
+
+fn open_vault(paths: &VaultPaths) -> LvResult<UnlockedVault> {
+    if !paths.vault_exists() {
+        fail("Vault not found. Run 'localvault init' first.");
+    }
+    let password = prompt_password("Enter master password")?;
+    unlock_vault(paths, &password)
+}
+
+fn matches(name: &str, id: &str, query: &str) -> bool {
+    name.eq_ignore_ascii_case(query) || id.eq_ignore_ascii_case(query)
+}
+
+/// All projects in the vault, in manifest order.
+fn load_projects(vault: &UnlockedVault) -> Vec<ProjectRecord> {
+    vault
+        .manifest
+        .projects
+        .iter()
+        .filter_map(|p| ProjectRecord::load(&p.record_id, &vault.vek, &vault.paths).ok())
+        .collect()
+}
+
+fn find_project(vault: &UnlockedVault, query: &str) -> ProjectRecord {
+    let found: Vec<_> = load_projects(vault)
+        .into_iter()
+        .filter(|p| matches(&p.name, &p.id.to_string_repr(), query))
+        .collect();
+    match found.len() {
+        0 => fail(format!("Project '{query}' not found. Try 'localvault list'.")),
+        1 => found.into_iter().next().unwrap(),
+        _ => fail(format!("Several projects are named '{query}'. Pass the project ID instead.")),
+    }
+}
+
+fn load_environments(vault: &UnlockedVault, project: &ProjectRecord) -> Vec<EnvironmentRecord> {
+    vault
+        .manifest
+        .environments
+        .iter()
+        .filter(|e| e.project_id == project.id)
+        .filter_map(|e| EnvironmentRecord::load(&e.record_id, &vault.vek, &vault.paths).ok())
+        .collect()
+}
+
+/// Resolve an environment strictly within the given project.
+fn find_environment(vault: &UnlockedVault, project_query: &str, env_query: &str) -> EnvironmentRecord {
+    let project = find_project(vault, project_query);
+    let found: Vec<_> = load_environments(vault, &project)
+        .into_iter()
+        .filter(|e| matches(&e.name, &e.id.to_string_repr(), env_query))
+        .collect();
+    match found.len() {
+        0 => fail(format!("Environment '{env_query}' not found in project '{}'", project.name)),
+        1 => found.into_iter().next().unwrap(),
+        _ => fail(format!(
+            "Several environments in '{}' are named '{env_query}'. Pass the environment ID instead.",
+            project.name
+        )),
+    }
 }
 
 fn resolve_paths(custom: Option<String>) -> LvResult<VaultPaths> {
@@ -102,68 +194,79 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Vault Exists: {}", if exists { "Yes" } else { "No" });
         }
 
-        Commands::Run { project, env, command } => {
-            if !paths.vault_exists() {
-                eprintln!("Error: Vault not found. Run 'localvault init' first.");
-                std::process::exit(1);
-            }
-
-            let password = prompt_password("Enter master password")?;
-            let unlocked = unlock_vault(&paths, &password)?;
-
-            // Find project and environment records
-            let mut matched_env = None;
-            for env_entry in &unlocked.manifest.environments {
-                if let Ok(rec) = localvault_environments::EnvironmentRecord::load(
-                    &env_entry.record_id,
-                    &unlocked.vek,
-                    &paths,
-                ) {
-                    if rec.name.eq_ignore_ascii_case(&env) {
-                        matched_env = Some(rec);
-                        break;
-                    }
-                }
-            }
-
-            let env_record = match matched_env {
-                Some(e) => e,
-                None => {
-                    eprintln!("Error: Environment '{env}' not found in project '{project}'");
-                    std::process::exit(1);
-                }
+        Commands::List { project } => {
+            let vault = open_vault(&paths)?;
+            let projects = match project {
+                Some(q) => vec![find_project(&vault, &q)],
+                None => load_projects(&vault),
             };
-
-            if command.is_empty() {
-                eprintln!("Error: No command specified to run.");
-                std::process::exit(1);
+            if projects.is_empty() {
+                println!("No projects yet.");
             }
+            for p in &projects {
+                println!("{}  ({})", p.name, p.id.to_string_repr());
+                let envs = load_environments(&vault, p);
+                if envs.is_empty() {
+                    println!("    (no environments)");
+                }
+                for e in envs {
+                    println!(
+                        "    - {}{}  [{} vars]  ({})",
+                        e.name,
+                        if e.is_production { " (production)" } else { "" },
+                        e.variables.len(),
+                        e.id.to_string_repr()
+                    );
+                }
+            }
+        }
 
-            println!(
-                "Injecting {} variables for [{}] into: {}",
+        Commands::Get { key, project, env } => {
+            let vault = open_vault(&paths)?;
+            let env_record = find_environment(&vault, &project, &env);
+            match env_record.variables.iter().find(|v| v.key == key) {
+                Some(v) => println!("{}", v.value),
+                None => fail(format!("Variable '{key}' not found in '{}'", env_record.name)),
+            }
+        }
+
+        Commands::Run { project, env, command } => {
+            let vault = open_vault(&paths)?;
+            let env_record = find_environment(&vault, &project, &env);
+
+            eprintln!(
+                "Injecting {} variables from [{}] into: {}",
                 env_record.variables.len(),
                 env_record.name,
                 command.join(" ")
             );
 
             let mut cmd = Command::new(&command[0]);
-            if command.len() > 1 {
-                cmd.args(&command[1..]);
-            }
+            cmd.args(&command[1..]);
 
             // Runtime Injection: inject variables into child process environment
             for var in &env_record.variables {
                 cmd.env(&var.key, &var.value);
             }
 
-            let status: ExitStatus = cmd.status()?;
-            if let Some(code) = status.code() {
-                std::process::exit(code);
-            }
+            let status = cmd.status()?;
+            std::process::exit(status.code().unwrap_or(1));
         }
 
-        Commands::Export { project: _, env: _, format: _ } => {
-            println!("Export requires explicit user confirmation.");
+        Commands::Export { project, env, format } => {
+            let vault = open_vault(&paths)?;
+            let env_record = find_environment(&vault, &project, &env);
+            if io::stdout().is_terminal() {
+                eprintln!("Warning: printing plaintext secrets. Redirect to a file you will not commit.");
+            }
+            let out = match format.as_str() {
+                "json" => format_json_vars(&env_record.variables)?,
+                _ => format_dotenv(&env_record.variables),
+            };
+            print!("{out}");
+            if !out.ends_with('\n') {
+                println!();
+            }
         }
     }
 

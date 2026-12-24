@@ -1,4 +1,3 @@
-use localvault_core::{LvError, LvResult};
 use localvault_storage::VaultPaths;
 use localvault_vault::{
     create_vault, unlock_vault, unlock_with_recovery, VaultCreated, VaultState,

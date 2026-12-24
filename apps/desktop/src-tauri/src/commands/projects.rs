@@ -2,7 +2,7 @@ use localvault_core::{LvError, ProjectId, RecordId, WorkspaceId};
 use localvault_projects::{ProjectRecord, WorkspaceRecord};
 use localvault_storage::atomic_write;
 use localvault_vault::{ProjectEntry, VaultState, WorkspaceEntry};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::State;
 
 #[tauri::command]

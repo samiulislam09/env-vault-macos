@@ -84,6 +84,40 @@ pub async fn reveal_variable_value_cmd(
     }).map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct RevealedVariable {
+    pub key: String,
+    pub value: String,
+    pub var_type: VarType,
+}
+
+/// Decrypt every variable of one environment in a single pass.
+/// Used only by explicit user-initiated exports/copies; the result must not
+/// be kept in long-lived frontend state.
+#[tauri::command]
+pub async fn reveal_environment_values_cmd(
+    env_id: String,
+    state: State<'_, VaultState>,
+) -> Result<Vec<RevealedVariable>, String> {
+    let eid = EnvId::parse(&env_id).map_err(|e| e.to_string())?;
+
+    state.with_unlocked(|vault| {
+        let entry = vault
+            .manifest
+            .environments
+            .iter()
+            .find(|e| e.id == eid)
+            .ok_or_else(|| LvError::EnvironmentNotFound(env_id.clone()))?;
+
+        let env = EnvironmentRecord::load(&entry.record_id, &vault.vek, &vault.paths)?;
+        Ok(env
+            .variables
+            .into_iter()
+            .map(|v| RevealedVariable { key: v.key, value: v.value, var_type: v.var_type })
+            .collect())
+    }).map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateVarInput {

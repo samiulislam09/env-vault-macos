@@ -8,11 +8,80 @@ use localvault_vault::{EnvironmentEntry, VaultState};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+/// Environment metadata sent to the frontend.
+/// Deliberately excludes `variables` so secret values never leave Rust
+/// except through the explicit `reveal_variable_value_cmd`.
+#[derive(Debug, Clone, Serialize)]
+pub struct EnvironmentSummary {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub is_default: bool,
+    pub is_production: bool,
+    pub variable_count: usize,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+impl From<&EnvironmentRecord> for EnvironmentSummary {
+    fn from(env: &EnvironmentRecord) -> Self {
+        Self {
+            id: env.id.to_string_repr(),
+            project_id: env.project_id.to_string_repr(),
+            name: env.name.clone(),
+            color: env.color.clone(),
+            icon: env.icon.clone(),
+            is_default: env.is_default,
+            is_production: env.is_production,
+            variable_count: env.variables.len(),
+            created_at: env.created_at,
+            updated_at: env.updated_at,
+        }
+    }
+}
+
+/// Validate an environment name: non-empty, reasonable length, and unique
+/// (case-insensitive) within its project. `exclude` skips the env being renamed.
+fn validate_env_name(
+    vault: &localvault_vault::UnlockedVault,
+    project_id: ProjectId,
+    name: &str,
+    exclude: Option<EnvId>,
+) -> Result<String, localvault_core::LvError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(localvault_core::LvError::Validation(
+            "Environment name cannot be empty".to_string(),
+        ));
+    }
+    if name.chars().count() > 64 {
+        return Err(localvault_core::LvError::Validation(
+            "Environment name must be 64 characters or fewer".to_string(),
+        ));
+    }
+    for entry in vault.manifest.environments.iter().filter(|e| e.project_id == project_id) {
+        if Some(entry.id) == exclude {
+            continue;
+        }
+        if let Ok(other) = EnvironmentRecord::load(&entry.record_id, &vault.vek, &vault.paths) {
+            if other.name.trim().eq_ignore_ascii_case(name) {
+                return Err(localvault_core::LvError::Validation(format!(
+                    "An environment named \"{}\" already exists in this project",
+                    other.name
+                )));
+            }
+        }
+    }
+    Ok(name.to_string())
+}
+
 #[tauri::command]
 pub async fn list_environments_cmd(
     project_id: String,
     state: State<'_, VaultState>,
-) -> Result<Vec<EnvironmentRecord>, String> {
+) -> Result<Vec<EnvironmentSummary>, String> {
     let proj_uuid = ProjectId::parse(&project_id).map_err(|e| e.to_string())?;
 
     state.with_unlocked(|vault| {
@@ -22,7 +91,7 @@ pub async fn list_environments_cmd(
                 if let Ok(record) =
                     EnvironmentRecord::load(&env_entry.record_id, &vault.vek, &vault.paths)
                 {
-                    list.push(record);
+                    list.push(EnvironmentSummary::from(&record));
                 }
             }
         }
@@ -50,7 +119,7 @@ pub struct CreateEnvInput {
 pub async fn create_environment_cmd(
     input: CreateEnvInput,
     state: State<'_, VaultState>,
-) -> Result<EnvironmentRecord, String> {
+) -> Result<EnvironmentSummary, String> {
     let proj_id = ProjectId::parse(&input.project_id).map_err(|e| e.to_string())?;
 
     state.with_unlocked_mut(|vault| {
@@ -99,7 +168,7 @@ pub async fn create_environment_cmd(
         let manifest_bytes = vault.manifest.encrypt(&vault.vek)?;
         atomic_write(&vault.paths.manifest_file(), &manifest_bytes)?;
 
-        Ok(env)
+        Ok(EnvironmentSummary::from(&env))
     }).map_err(|e| e.to_string())
 }
 
@@ -117,7 +186,7 @@ pub struct UpdateEnvInput {
 pub async fn update_environment_cmd(
     input: UpdateEnvInput,
     state: State<'_, VaultState>,
-) -> Result<EnvironmentRecord, String> {
+) -> Result<EnvironmentSummary, String> {
     let eid = EnvId::parse(&input.env_id).map_err(|e| e.to_string())?;
 
     state.with_unlocked_mut(|vault| {
@@ -129,13 +198,14 @@ pub async fn update_environment_cmd(
             .ok_or_else(|| localvault_core::LvError::EnvironmentNotFound(input.env_id.clone()))?
             .clone();
 
+        let name = validate_env_name(vault, entry.project_id, &input.name, Some(eid))?;
         let mut env = EnvironmentRecord::load(&entry.record_id, &vault.vek, &vault.paths)?;
-        env.name = input.name.trim().to_string();
+        env.name = name;
         env.is_production = input.is_production;
         env.updated_at = localvault_core::now_timestamp();
 
         env.save(&entry.record_id, &vault.vek, &vault.paths)?;
-        Ok(env)
+        Ok(EnvironmentSummary::from(&env))
     }).map_err(|e| e.to_string())
 }
 
@@ -153,7 +223,7 @@ pub struct DuplicateEnvInput {
 pub async fn duplicate_environment_cmd(
     input: DuplicateEnvInput,
     state: State<'_, VaultState>,
-) -> Result<EnvironmentRecord, String> {
+) -> Result<EnvironmentSummary, String> {
     let src_id = EnvId::parse(&input.source_env_id).map_err(|e| e.to_string())?;
 
     state.with_unlocked_mut(|vault| {
@@ -196,7 +266,7 @@ pub async fn duplicate_environment_cmd(
         let manifest_bytes = vault.manifest.encrypt(&vault.vek)?;
         atomic_write(&vault.paths.manifest_file(), &manifest_bytes)?;
 
-        Ok(new_env)
+        Ok(EnvironmentSummary::from(&new_env))
     }).map_err(|e| e.to_string())
 }
 

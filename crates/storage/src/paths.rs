@@ -15,7 +15,11 @@ impl VaultPaths {
         Self { root_dir }
     }
 
-    /// Resolve default application data directory on macOS/Linux.
+    /// Resolve the default application data directory.
+    ///
+    /// - macOS:   `~/Library/Application Support/com.localvault.app`
+    /// - Windows: `%APPDATA%\LocalVault` (falls back to `%USERPROFILE%\AppData\Roaming\LocalVault`)
+    /// - Linux:   `$XDG_DATA_HOME/localvault` or `~/.local/share/localvault`
     pub fn default_vault_dir() -> LvResult<PathBuf> {
         #[cfg(target_os = "macos")]
         {
@@ -28,7 +32,19 @@ impl VaultPaths {
             }
         }
 
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(appdata) = std::env::var_os("APPDATA") {
+                return Ok(PathBuf::from(appdata).join("LocalVault"));
+            } else if let Some(profile) = std::env::var_os("USERPROFILE") {
+                return Ok(PathBuf::from(profile)
+                    .join("AppData")
+                    .join("Roaming")
+                    .join("LocalVault"));
+            }
+        }
+
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             if let Some(data_home) = std::env::var_os("XDG_DATA_HOME") {
                 return Ok(PathBuf::from(data_home).join("localvault"));

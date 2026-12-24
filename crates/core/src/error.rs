@@ -79,6 +79,9 @@ pub enum LvError {
     VariableNotFound(String),
 
     // Validation errors
+    #[error("{0}")]
+    Validation(String),
+
     #[error("Invalid variable key: {0}")]
     InvalidVariableKey(String),
 
