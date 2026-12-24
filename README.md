@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-macOS%20(Intel%20%26%20Apple%20Silicon)-black?style=flat-square&logo=apple" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-black?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Framework-Tauri%202%20%2B%20Rust-orange?style=flat-square&logo=rust" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Tailwind%20CSS-blue?style=flat-square&logo=react" alt="React 19" />
   <img src="https://img.shields.io/badge/Crypto-Argon2id%20%2B%20XChaCha20--Poly1305-emerald?style=flat-square" alt="Crypto" />
@@ -32,7 +32,7 @@ Inspired by the developer ergonomics of **Infisical**, **Doppler**, and **1Passw
 - **Memory-Hard KDF**: Master password derivation powered by **Argon2id** (configured with OWASP/RFC 9106 recommended parameters).
 - **Ephemeral In-Memory Secrets**: Decrypted secrets are never persisted in plaintext, never written to disk, never logged, and never retained in long-lived global frontend state.
 - **Offline & Local-First**: Works 100% offline. Zero remote accounts, zero subscriptions, zero network phone-homes.
-- **Unified GUI & CLI**: Full native macOS desktop experience plus a lightweight companion CLI (`localvault`) for runtime process secret injection.
+- **Unified GUI & CLI**: Native desktop app for macOS and Windows plus a lightweight companion CLI (`localvault`) for runtime process secret injection.
 
 ---
 
@@ -72,6 +72,7 @@ Visually compare any two environments (e.g., *Development* vs *Production*). Ins
 ### 🔄 Environment Cloning & In-Place Editing
 - **Clone Environment**: Duplicate any environment (e.g., clone `Development` into `Staging`) with all variables preserved in isolated encrypted files.
 - **In-Place Edit**: Modify key names, values, variable types, or descriptions on the fly.
+- **Encrypted Backup & Restore**: Create passphrase-protected `.lvbackup` archives from Settings, verify them, and restore them in place.
 - **Instant Panic Lock (`⌘L`)**: Immediately zeroizes decryption keys in memory and locks the UI.
 
 ---
@@ -113,10 +114,16 @@ Encrypted Manifest             Encrypted Records
 
 ## File-Based Storage Layout
 
-LocalVault creates an authenticated, encrypted filesystem directory inside the OS Application Support directory (`~/Library/Application Support/LocalVault/` on macOS):
+LocalVault creates an authenticated, encrypted directory in the OS application data folder:
+
+| OS | Location |
+|:---|:---|
+| macOS | `~/Library/Application Support/com.localvault.app/` |
+| Windows | `%APPDATA%\LocalVault\` |
+| Linux | `$XDG_DATA_HOME/localvault/` (default `~/.local/share/localvault/`) |
 
 ```
-~/Library/Application Support/LocalVault/
+<data dir>/
 │
 ├── vault/
 │   ├── vault.header              # Format version, KDF salt/params, wrapped VEK, auth verification blob
@@ -132,7 +139,7 @@ LocalVault creates an authenticated, encrypted filesystem directory inside the O
 └── logs/                         # Sanitized execution logs (never contains secrets or keys)
 ```
 
-- **Restrictive POSIX Permissions**: Directories created with `0o700` (`rwx------`), files with `0o600` (`rw-------`).
+- **Restrictive Permissions**: On macOS/Linux, directories are created with `0o700` (`rwx------`) and files with `0o600` (`rw-------`). On Windows the vault relies on the per-user ACL of `%APPDATA%`.
 - **Atomic Writes**: Writes utilize temp files + atomic `rename` + `fsync` to eliminate corrupted states during crashes.
 
 ---
@@ -171,7 +178,7 @@ LocalVault is structured as a modular Cargo workspace and TypeScript monorepo:
 - **Rust**: `1.80+` (`rustup update stable`)
 - **Node.js**: `18+` or `20+`
 - **Package Manager**: `yarn` or `npm`
-- **Operating System**: macOS (Apple Silicon `aarch64` or Intel `x86_64`)
+- **Operating System**: macOS (Apple Silicon or Intel) or Windows 10/11
 
 ---
 
@@ -189,21 +196,21 @@ yarn tauri dev
 ```
 
 1. Local dev server will start at `http://localhost:1420`.
-2. Native Tauri 2 macOS window will launch.
+2. The native Tauri 2 window will launch.
 3. On first run, complete the **Create Master Vault** setup and save your **Recovery Key**.
 
 ---
 
-### Building Standalone macOS App Bundle (`.app` / `.dmg`)
+### Building Release Bundles
 
 ```bash
 cd apps/desktop
 yarn tauri build
 ```
 
-Compiled bundles will be generated at:
-- `apps/desktop/src-tauri/target/release/bundle/dmg/LocalVault_0.1.0_aarch64.dmg`
-- `apps/desktop/src-tauri/target/release/bundle/macos/LocalVault.app`
+This is a Cargo workspace, so bundles land in the **root** `target/` directory:
+- macOS: `target/release/bundle/dmg/LocalVault_0.1.0_<arch>.dmg` and `target/release/bundle/macos/LocalVault.app`
+- Windows (build on Windows): `target/release/bundle/nsis/LocalVault_0.1.0_x64-setup.exe` and `target/release/bundle/msi/`
 
 ---
 
@@ -227,7 +234,7 @@ cargo install --path apps/cli
 # Initialize a new encrypted vault
 localvault init
 
-# Unlock and check status
+# Show where the vault lives and whether it exists
 localvault status
 
 # List projects and environments
@@ -237,12 +244,15 @@ localvault list --project "SeloraX"
 # Read a single secret value
 localvault get DATABASE_URL --project "SeloraX" --env "Production"
 
-# Export environment to stdout
-localvault export --project "SeloraX" --env "Development" --format dotenv
+# Export environment to stdout (plaintext: redirect carefully)
+localvault export --project "SeloraX" --env "Development" --format dotenv > .env.local
+localvault export --project "SeloraX" --env "Development" --format json
 
 # Runtime process injection (Inject secrets directly into child command)
 localvault run --project "SeloraX" --env "Development" -- yarn dev
 ```
+
+`--project` and `--env` accept either a name (case-insensitive) or an ID from `localvault list`. Use `--vault-path <dir>` to point at a non-default vault.
 
 > **Process Injection**: `localvault run` spawns the target child process with decrypted variables injected directly into child memory, avoiding intermediate plaintext `.env` files on disk.
 
@@ -253,7 +263,7 @@ localvault run --project "SeloraX" --env "Development" -- yarn dev
 Run the test suite across all crates in the workspace:
 
 ```bash
-# Run all 59 unit and integration tests
+# Run all unit and integration tests
 cargo test --workspace
 
 # Verify frontend typecheck and Vite build
