@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod environments;
 pub mod io_cmds;
 pub mod projects;
+mod tx;
 pub mod variables;
 pub mod vault;
 

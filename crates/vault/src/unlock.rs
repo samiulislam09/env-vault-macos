@@ -3,7 +3,7 @@ use localvault_crypto::{
     derive_kek, keys::{unwrap_key, verify_password},
     recovery::decode_recovery_key,
 };
-use localvault_storage::VaultPaths;
+use localvault_storage::{recover_transactions, VaultPaths};
 use std::fs;
 use zeroize::Zeroizing;
 
@@ -13,6 +13,7 @@ use crate::state::UnlockedVault;
 
 /// Unlock the vault using the master password.
 pub fn unlock_vault(paths: &VaultPaths, password: &str) -> LvResult<UnlockedVault> {
+    recover_transactions(paths)?;
     if !paths.vault_exists() {
         return Err(LvError::VaultNotFound);
     }
@@ -52,6 +53,7 @@ pub fn unlock_vault(paths: &VaultPaths, password: &str) -> LvResult<UnlockedVaul
 
 /// Unlock the vault using the recovery key.
 pub fn unlock_with_recovery(paths: &VaultPaths, recovery_key: &str) -> LvResult<UnlockedVault> {
+    recover_transactions(paths)?;
     if !paths.vault_exists() {
         return Err(LvError::VaultNotFound);
     }
@@ -87,6 +89,7 @@ pub fn unlock_with_recovery(paths: &VaultPaths, recovery_key: &str) -> LvResult<
 /// The key is verified by authenticated decryption of the manifest: a wrong
 /// or stale key fails with an error instead of producing garbage.
 pub fn unlock_with_vek(paths: &VaultPaths, vek: Zeroizing<[u8; 32]>) -> LvResult<UnlockedVault> {
+    recover_transactions(paths)?;
     if !paths.vault_exists() {
         return Err(LvError::VaultNotFound);
     }

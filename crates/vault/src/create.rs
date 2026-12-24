@@ -6,7 +6,7 @@ use localvault_crypto::{
     recovery::decode_recovery_key, wrap_key, KdfParams,
 };
 use localvault_crypto::keys::create_verify_blob;
-use localvault_storage::{atomic_write, VaultPaths};
+use localvault_storage::{recover_transactions, Transaction, VaultPaths};
 
 use crate::header::VaultHeader;
 use crate::manifest::Manifest;
@@ -24,6 +24,11 @@ pub fn create_vault(
     password: &str,
     kdf_params: Option<KdfParams>,
 ) -> LvResult<VaultCreated> {
+    // Finish/discard any interrupted write first, so a half-created vault is
+    // detected correctly and a stale journal can never overwrite a new vault.
+    if paths.vault_dir().exists() {
+        recover_transactions(paths)?;
+    }
     if paths.vault_exists() {
         return Err(LvError::VaultAlreadyExists);
     }
@@ -86,12 +91,15 @@ pub fn create_vault(
 
     // 8. Write vault.header atomically
     let header_bytes = header.to_bytes()?;
-    atomic_write(&paths.header_file(), &header_bytes)?;
 
     // 9. Create and encrypt initial manifest
     let manifest = Manifest::new(vault_id);
     let manifest_bytes = manifest.encrypt(&vek)?;
-    atomic_write(&paths.manifest_file(), &manifest_bytes)?;
+    // Header and manifest land together or not at all.
+    let mut tx = Transaction::new(paths);
+    tx.write(paths.header_file(), header_bytes);
+    tx.write(paths.manifest_file(), manifest_bytes);
+    tx.commit()?;
 
     Ok(VaultCreated {
         vault_id,

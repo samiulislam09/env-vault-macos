@@ -40,3 +40,6 @@ block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
 objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "block2"] }
 security-framework = "3"
+
+[dev-dependencies]
+tempfile = { workspace = true }

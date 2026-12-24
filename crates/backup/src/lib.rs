@@ -4,7 +4,7 @@ use localvault_core::{
 use localvault_crypto::{
     decrypt_blob, derive_kek, encrypt_blob, generate_salt, KdfParams,
 };
-use localvault_storage::{atomic_write, VaultPaths};
+use localvault_storage::{atomic_write, recover_transactions, Transaction, VaultPaths};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -155,7 +155,12 @@ pub fn restore_encrypted_backup(
     let archive = decrypt_backup_archive(backup_path, passphrase)?;
 
     target_paths.initialize_directories()?;
+    recover_transactions(target_paths)?;
 
+    // Replace the vault exactly, as one crash-safe transaction: write every
+    // file from the backup and delete records that aren't in it.
+    let mut tx = Transaction::new(target_paths);
+    let mut keep = std::collections::HashSet::new();
     let mut restored_count = 0;
     for file in archive.files {
         // Reject absolute paths and `..` components so a crafted archive
@@ -172,14 +177,19 @@ pub fn restore_encrypted_backup(
             )));
         }
         let dest = target_paths.vault_dir().join(rel);
-        if let Some(parent) = dest.parent() {
-            if !parent.exists() {
-                fs::create_dir_all(parent).map_err(LvError::Io)?;
-            }
-        }
-        atomic_write(&dest, &file.content)?;
+        keep.insert(dest.clone());
+        tx.write(dest, file.content);
         restored_count += 1;
     }
+    if target_paths.records_dir().exists() {
+        for entry in fs::read_dir(target_paths.records_dir()).map_err(LvError::Io)? {
+            let path = entry.map_err(LvError::Io)?.path();
+            if path.is_file() && !keep.contains(&path) {
+                tx.delete(path);
+            }
+        }
+    }
+    tx.commit()?;
 
     Ok(restored_count)
 }
@@ -275,5 +285,31 @@ mod tests {
         let dest_paths = VaultPaths::new(dest_dir.path().join("root"));
         assert!(restore_encrypted_backup(&backup_file, passphrase, &dest_paths).is_err());
         assert!(!dest_dir.path().join("root").join("escaped.txt").exists());
+    }
+
+    #[test]
+    fn test_restore_replaces_vault_exactly() {
+        let src_dir = tempdir().unwrap();
+        let src_paths = VaultPaths::new(src_dir.path().to_path_buf());
+        create_vault(&src_paths, "vault-password-123", Some(KdfParams::test_params())).unwrap();
+        let backup_dir = tempdir().unwrap();
+        let backup_file = backup_dir.path().join("b.lvbackup");
+        create_encrypted_backup(&src_paths, "pw-backup-1", Some(backup_file.clone()), Some(KdfParams::test_params())).unwrap();
+
+        // Target is a *different* vault with a record the backup doesn't have.
+        let dest_dir = tempdir().unwrap();
+        let dest_paths = VaultPaths::new(dest_dir.path().to_path_buf());
+        create_vault(&dest_paths, "other-password-456", Some(KdfParams::test_params())).unwrap();
+        let stray = dest_paths.records_dir().join("00000000-0000-4000-8000-000000000000.enc");
+        std::fs::write(&stray, b"old vault data").unwrap();
+
+        restore_encrypted_backup(&backup_file, "pw-backup-1", &dest_paths).unwrap();
+
+        assert!(!stray.exists(), "records not in the backup must be removed");
+        assert_eq!(
+            std::fs::read(dest_paths.header_file()).unwrap(),
+            std::fs::read(src_paths.header_file()).unwrap()
+        );
+        assert_eq!(std::fs::read_dir(dest_paths.journal_dir()).unwrap().count(), 0);
     }
 }

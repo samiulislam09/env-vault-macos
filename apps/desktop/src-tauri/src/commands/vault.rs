@@ -23,6 +23,10 @@ pub struct UnlockResponse {
 #[tauri::command]
 pub async fn vault_status(state: State<'_, VaultState>) -> Result<VaultStatusResponse, String> {
     let paths = VaultPaths::new(VaultPaths::default_vault_dir().map_err(|e| e.to_string())?);
+    if paths.vault_dir().exists() && !state.is_unlocked() {
+        // Finish/discard any write interrupted by a crash before reporting.
+        localvault_storage::recover_transactions(&paths).map_err(|e| e.to_string())?;
+    }
     let exists = paths.vault_exists();
     let is_unlocked = state.is_unlocked();
 

@@ -2,7 +2,7 @@ use localvault_core::{
     now_timestamp, EnvId, LvError, LvResult, ProjectId, RecordId, RecordType,
 };
 use localvault_crypto::{decrypt_blob, encrypt_blob};
-use localvault_storage::{atomic_write, VaultPaths};
+use localvault_storage::{atomic_write, Transaction, VaultPaths};
 use localvault_variables::Variable;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -54,18 +54,35 @@ impl EnvironmentRecord {
         aad
     }
 
+    /// Encrypt this record into the on-disk blob format.
+    pub fn encrypt(&self, record_id: &RecordId, vek: &[u8; 32]) -> LvResult<Vec<u8>> {
+        let plaintext = rmp_serde::to_vec(self)
+            .map_err(|e| LvError::Serialization(format!("Environment serialization failed: {e}")))?;
+
+        let aad = Self::aad(record_id);
+        let blob = encrypt_blob(vek, RecordType::Record, &plaintext, &aad)?;
+        Ok(blob)
+    }
+
+    /// Write this record on its own (single-file atomic write).
     pub fn save(
         &self,
         record_id: &RecordId,
         vek: &[u8; 32],
         paths: &VaultPaths,
     ) -> LvResult<()> {
-        let plaintext = rmp_serde::to_vec(self)
-            .map_err(|e| LvError::Serialization(format!("Environment serialization failed: {e}")))?;
+        atomic_write(&paths.record_file(record_id), &self.encrypt(record_id, vek)?)
+    }
 
-        let aad = Self::aad(record_id);
-        let blob = encrypt_blob(vek, RecordType::Record, &plaintext, &aad)?;
-        atomic_write(&paths.record_file(record_id), &blob)?;
+    /// Queue this record's write in a multi-file transaction.
+    pub fn save_in(
+        &self,
+        tx: &mut Transaction,
+        record_id: &RecordId,
+        vek: &[u8; 32],
+        paths: &VaultPaths,
+    ) -> LvResult<()> {
+        tx.write(paths.record_file(record_id), self.encrypt(record_id, vek)?);
         Ok(())
     }
 
